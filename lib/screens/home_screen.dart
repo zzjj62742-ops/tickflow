@@ -496,6 +496,74 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Column(
       children: [
+        if (isWide)
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    ctrl.currentSectionTitle,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (ctrl.activeSmartFilter == SmartFilter.completed &&
+                    tasks.isNotEmpty)
+                  TextButton.icon(
+                    onPressed: () async {
+                      final n = await ctrl.clearCompletedTasks();
+                      if (mounted && n > 0) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('已将 $n 条已完成任务移入垃圾桶')),
+                        );
+                      }
+                    },
+                    icon: const Icon(
+                      Icons.delete_sweep,
+                      size: 18,
+                      color: Colors.redAccent,
+                    ),
+                    label: const Text(
+                      '一键清空',
+                      style: TextStyle(color: Colors.redAccent),
+                    ),
+                  ),
+                TextButton.icon(
+                  onPressed: _toggleMultiSelectMode,
+                  icon: Icon(
+                    _isMultiSelectMode ? Icons.check : Icons.edit_outlined,
+                    size: 17,
+                  ),
+                  label: Text(_isMultiSelectMode ? '完成' : '编辑'),
+                ),
+                IconButton(
+                  tooltip: '搜索任务',
+                  icon: const Icon(Icons.search, size: 20),
+                  onPressed: () => setState(() => _showSearch = !_showSearch),
+                ),
+                IconButton(
+                  tooltip: '立即同步',
+                  icon: ctrl.isSyncing
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.sync, size: 20),
+                  onPressed: ctrl.isSyncing ? null : _triggerSync,
+                ),
+                IconButton(
+                  tooltip: '同步设置',
+                  icon: const Icon(Icons.settings_outlined, size: 20),
+                  onPressed: _openSyncSettings,
+                ),
+              ],
+            ),
+          ),
         if (_isMultiSelectMode)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -574,27 +642,11 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
 
-        // Quick inline add bar (with Edit button right on the left!)
+        // Quick inline add bar (or Trash notice bar)
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
           child: Row(
             children: [
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                onPressed: _toggleMultiSelectMode,
-                icon: Icon(
-                  _isMultiSelectMode ? Icons.check : Icons.edit_outlined,
-                  size: 16,
-                ),
-                label: Text(_isMultiSelectMode ? '完成' : '编辑'),
-              ),
-              const SizedBox(width: 8),
               if (inTrash) ...[
                 Expanded(
                   child: Text(
@@ -742,46 +794,64 @@ class _HomeScreenState extends State<HomeScreen> {
 
         return Scaffold(
           drawer: isWide ? null : Drawer(child: _buildSidebar(inDrawer: true)),
-          appBar: AppBar(
-            title: Text(ctrl.currentSectionTitle),
-            actions: [
-              if (ctrl.activeSmartFilter == SmartFilter.completed &&
-                  ctrl.visibleTasks.isNotEmpty)
-                TextButton.icon(
-                  onPressed: () async {
-                    final n = await ctrl.clearCompletedTasks();
-                    if (mounted && n > 0) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('已将 $n 条已完成任务移入垃圾桶')),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.delete_sweep, size: 18, color: Colors.redAccent),
-                  label: const Text('一键清空', style: TextStyle(color: Colors.redAccent)),
+          appBar: isWide
+              ? null
+              : AppBar(
+                  title: Text(ctrl.currentSectionTitle),
+                  actions: [
+                    if (ctrl.activeSmartFilter == SmartFilter.completed &&
+                        ctrl.visibleTasks.isNotEmpty)
+                      TextButton.icon(
+                        onPressed: () async {
+                          final n = await ctrl.clearCompletedTasks();
+                          if (mounted && n > 0) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('已将 $n 条已完成任务移入垃圾桶')),
+                            );
+                          }
+                        },
+                        icon: const Icon(
+                          Icons.delete_sweep,
+                          size: 18,
+                          color: Colors.redAccent,
+                        ),
+                        label: const Text(
+                          '一键清空',
+                          style: TextStyle(color: Colors.redAccent),
+                        ),
+                      ),
+                    TextButton.icon(
+                      onPressed: _toggleMultiSelectMode,
+                      icon: Icon(
+                        _isMultiSelectMode ? Icons.check : Icons.edit_outlined,
+                        size: 18,
+                      ),
+                      label: Text(_isMultiSelectMode ? '完成' : '编辑'),
+                    ),
+                    IconButton(
+                      tooltip: '搜索任务',
+                      icon: const Icon(Icons.search),
+                      onPressed: () =>
+                          setState(() => _showSearch = !_showSearch),
+                    ),
+                    IconButton(
+                      tooltip: '立即同步',
+                      icon: ctrl.isSyncing
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.sync),
+                      onPressed: ctrl.isSyncing ? null : _triggerSync,
+                    ),
+                    IconButton(
+                      tooltip: '同步设置',
+                      icon: const Icon(Icons.settings_outlined),
+                      onPressed: _openSyncSettings,
+                    ),
+                  ],
                 ),
-              IconButton(
-                tooltip: '搜索任务',
-                icon: const Icon(Icons.search),
-                onPressed: () => setState(() => _showSearch = !_showSearch),
-              ),
-              IconButton(
-                tooltip: '立即同步',
-                icon: ctrl.isSyncing
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.sync),
-                onPressed: ctrl.isSyncing ? null : _triggerSync,
-              ),
-              IconButton(
-                tooltip: '同步设置',
-                icon: const Icon(Icons.settings_outlined),
-                onPressed: _openSyncSettings,
-              ),
-            ],
-          ),
           body: isWide
               ? Row(
                   children: [
