@@ -1,0 +1,567 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:open_filex/open_filex.dart';
+
+import '../models/attachment_item.dart';
+import '../models/task_item.dart';
+import '../services/attachment_service.dart';
+import '../state/app_controller.dart';
+import 'image_viewer_page.dart';
+
+class TaskDetailPanel extends StatefulWidget {
+  final AppController controller;
+  final TaskItem task;
+  final bool isFullScreen;
+
+  const TaskDetailPanel({
+    super.key,
+    required this.controller,
+    required this.task,
+    this.isFullScreen = false,
+  });
+
+  @override
+  State<TaskDetailPanel> createState() => _TaskDetailPanelState();
+}
+
+class _TaskDetailPanelState extends State<TaskDetailPanel> {
+  late TextEditingController _titleCtrl;
+  late TextEditingController _notesCtrl;
+  final _subtaskCtrl = TextEditingController();
+  Timer? _saveDebounce;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleCtrl = TextEditingController(text: widget.task.title);
+    _notesCtrl = TextEditingController(text: widget.task.notes);
+  }
+
+  @override
+  void didUpdateWidget(covariant TaskDetailPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.task.id != widget.task.id) {
+      _saveDebounce?.cancel();
+      _titleCtrl.text = widget.task.title;
+      _notesCtrl.text = widget.task.notes;
+    }
+  }
+
+  @override
+  void dispose() {
+    _saveDebounce?.cancel();
+    _titleCtrl.dispose();
+    _notesCtrl.dispose();
+    _subtaskCtrl.dispose();
+    super.dispose();
+  }
+
+  void _scheduleTextSave() {
+    _saveDebounce?.cancel();
+    _saveDebounce = Timer(const Duration(milliseconds: 500), () {
+      final title = _titleCtrl.text.trim();
+      if (title.isEmpty) return;
+      if (title != widget.task.title || _notesCtrl.text != widget.task.notes) {
+        widget.controller.updateTask(
+          widget.task.copyWith(title: title, notes: _notesCtrl.text),
+        );
+      }
+    });
+  }
+
+  Future<void> _pickDateTime({required bool forReminder}) async {
+    final current = forReminder ? widget.task.reminderAt : widget.task.dueDate;
+    final initial = current?.toLocal() ?? DateTime.now();
+
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+    );
+    final combined = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time?.hour ?? 9,
+      time?.minute ?? 0,
+    );
+    if (forReminder) {
+      await widget.controller.updateTask(
+        widget.task.copyWith(reminderAt: combined.toUtc()),
+      );
+    } else {
+      await widget.controller.updateTask(
+        widget.task.copyWith(dueDate: combined.toUtc()),
+      );
+    }
+  }
+
+  Future<void> _addAttachments({required bool imagesOnly}) async {
+    final count = await widget.controller.pickAndAddAttachments(
+      widget.task.id,
+      imagesOnly: imagesOnly,
+    );
+    if (count > 0 && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('已添加 $count 个${imagesOnly ? '图片' : '文件'}附件'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  Future<void> _openAttachment(AttachmentItem att) async {
+    final file = await AttachmentService.instance.getLocalFile(att.remoteName);
+    if (!await file.exists()) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('附件尚未下载到本地，请先点击同步')),
+        );
+      }
+      return;
+    }
+
+    if (att.isImage && mounted) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ImageViewerPage(file: file, title: att.fileName),
+        ),
+      );
+      return;
+    }
+
+    final result = await AttachmentService.instance.openAttachment(att);
+    if (result.type != ResultType.done && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('无法打开文件：${result.message}')),
+      );
+    }
+  }
+
+  Future<void> _confirmDeleteTask() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('删除任务'),
+        content: Text('确定要删除「${widget.task.title}」及其所有附件吗？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await widget.controller.deleteTask(widget.task);
+      if (widget.isFullScreen && mounted) {
+        Navigator.of(context).pop();
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final task = widget.task;
+    final subtasks = widget.controller.subtasksForTask(task.id);
+    final attachments = widget.controller.attachmentsForTask(task.id);
+    final images = attachments.where((a) => a.isImage).toList();
+    final files = attachments.where((a) => !a.isImage).toList();
+    final lists = widget.controller.lists;
+    final fmt = DateFormat('yyyy/M/d HH:mm');
+    final cs = Theme.of(context).colorScheme;
+
+    final body = ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        // Top metadata bar: Checkbox + List + Priority + Delete
+        Row(
+          children: [
+            Checkbox(
+              value: task.isCompleted,
+              shape: const CircleBorder(),
+              activeColor: task.priority.color,
+              onChanged: (_) => widget.controller.toggleTaskCompleted(task),
+            ),
+            Expanded(
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: lists.any((l) => l.id == task.listId)
+                      ? task.listId
+                      : (lists.isNotEmpty ? lists.first.id : null),
+                  isDense: true,
+                  items: lists
+                      .map(
+                        (l) => DropdownMenuItem(
+                          value: l.id,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 9,
+                                height: 9,
+                                decoration: BoxDecoration(
+                                  color: l.color,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(l.name, style: const TextStyle(fontSize: 13)),
+                            ],
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) {
+                      widget.controller.updateTask(task.copyWith(listId: v));
+                    }
+                  },
+                ),
+              ),
+            ),
+            PopupMenuButton<TaskPriority>(
+              tooltip: '设置优先级',
+              onSelected: (p) =>
+                  widget.controller.updateTask(task.copyWith(priority: p)),
+              itemBuilder: (_) => TaskPriority.values
+                  .map(
+                    (p) => PopupMenuItem(
+                      value: p,
+                      child: Row(
+                        children: [
+                          Icon(Icons.flag, size: 16, color: p.color),
+                          const SizedBox(width: 8),
+                          Text(p.label),
+                        ],
+                      ),
+                    ),
+                  )
+                  .toList(),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.flag, size: 18, color: task.priority.color),
+                    const SizedBox(width: 4),
+                    Text(task.priority.label,
+                        style: const TextStyle(fontSize: 12)),
+                  ],
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: '删除任务',
+              icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+              onPressed: _confirmDeleteTask,
+            ),
+          ],
+        ),
+        const Divider(),
+
+        // Title & Notes
+        TextField(
+          controller: _titleCtrl,
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+          decoration: const InputDecoration(
+            hintText: '任务标题',
+            border: InputBorder.none,
+          ),
+          onChanged: (_) => _scheduleTextSave(),
+        ),
+        TextField(
+          controller: _notesCtrl,
+          maxLines: null,
+          minLines: 3,
+          decoration: const InputDecoration(
+            hintText: '添加任务详细说明或笔记…',
+            border: InputBorder.none,
+          ),
+          onChanged: (_) => _scheduleTextSave(),
+        ),
+        const SizedBox(height: 8),
+
+        // Date, Reminder, Repeat chips
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            InputChip(
+              avatar: Icon(
+                Icons.event,
+                size: 16,
+                color: task.isOverdue ? Colors.redAccent : cs.primary,
+              ),
+              label: Text(
+                task.dueDate == null
+                    ? '设置截止时间'
+                    : '截止：${fmt.format(task.dueDate!.toLocal())}',
+              ),
+              onPressed: () => _pickDateTime(forReminder: false),
+              onDeleted: task.dueDate == null
+                  ? null
+                  : () => widget.controller
+                      .updateTask(task.copyWith(clearDueDate: true)),
+            ),
+            InputChip(
+              avatar: const Icon(Icons.notifications_active_outlined, size: 16),
+              label: Text(
+                task.reminderAt == null
+                    ? '设置定时提醒'
+                    : '提醒：${fmt.format(task.reminderAt!.toLocal())}',
+              ),
+              onPressed: () => _pickDateTime(forReminder: true),
+              onDeleted: task.reminderAt == null
+                  ? null
+                  : () => widget.controller
+                      .updateTask(task.copyWith(clearReminderAt: true)),
+            ),
+            PopupMenuButton<RepeatRule>(
+              onSelected: (r) =>
+                  widget.controller.updateTask(task.copyWith(repeatRule: r)),
+              itemBuilder: (_) => RepeatRule.values
+                  .map(
+                    (r) => PopupMenuItem(value: r, child: Text(r.label)),
+                  )
+                  .toList(),
+              child: Chip(
+                avatar: const Icon(Icons.repeat, size: 16),
+                label: Text('重复：${task.repeatRule.label}'),
+              ),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 18),
+
+        // Subtasks section
+        Row(
+          children: [
+            const Icon(Icons.checklist_rounded, size: 18),
+            const SizedBox(width: 6),
+            Text(
+              '子任务（${subtasks.where((s) => s.isCompleted).length}/${subtasks.length}）',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ...subtasks.map(
+          (sub) => ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Checkbox(
+              value: sub.isCompleted,
+              onChanged: (_) => widget.controller.toggleSubtask(sub),
+            ),
+            title: Text(
+              sub.title,
+              style: TextStyle(
+                decoration:
+                    sub.isCompleted ? TextDecoration.lineThrough : null,
+                color: sub.isCompleted ? cs.onSurface.withAlpha(110) : null,
+              ),
+            ),
+            trailing: IconButton(
+              icon: const Icon(Icons.close, size: 16),
+              onPressed: () => widget.controller.deleteSubtask(sub),
+            ),
+          ),
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _subtaskCtrl,
+                decoration: const InputDecoration(
+                  hintText: '+ 添加子任务，回车确认',
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+                onSubmitted: (v) async {
+                  if (v.trim().isEmpty) return;
+                  await widget.controller.addSubtask(task.id, v);
+                  _subtaskCtrl.clear();
+                },
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton.filledTonal(
+              icon: const Icon(Icons.add),
+              onPressed: () async {
+                if (_subtaskCtrl.text.trim().isEmpty) return;
+                await widget.controller.addSubtask(task.id, _subtaskCtrl.text);
+                _subtaskCtrl.clear();
+              },
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 20),
+
+        // Attachments section
+        Row(
+          children: [
+            const Icon(Icons.attach_file, size: 18),
+            const SizedBox(width: 6),
+            Text(
+              '图片与文件附件（${attachments.length}）',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const Spacer(),
+            TextButton.icon(
+              onPressed: () => _addAttachments(imagesOnly: true),
+              icon: const Icon(Icons.image_outlined, size: 18),
+              label: const Text('传图片'),
+            ),
+            TextButton.icon(
+              onPressed: () => _addAttachments(imagesOnly: false),
+              icon: const Icon(Icons.upload_file_outlined, size: 18),
+              label: const Text('传文件'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+
+        if (attachments.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: cs.outlineVariant),
+            ),
+            child: Center(
+              child: Text(
+                '暂无附件，点击上方「传图片」或「传文件」上传（支持双端同步）',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: cs.onSurface.withAlpha(140),
+                ),
+              ),
+            ),
+          ),
+
+        if (images.isNotEmpty) ...[
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 120,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
+            ),
+            itemCount: images.length,
+            itemBuilder: (_, idx) {
+              final img = images[idx];
+              return FutureBuilder<File>(
+                future: AttachmentService.instance.getLocalFile(img.remoteName),
+                builder: (_, snap) {
+                  final file = snap.data;
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      GestureDetector(
+                        onTap: () => _openAttachment(img),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: file != null && file.existsSync()
+                              ? Image.file(file, fit: BoxFit.cover)
+                              : Container(
+                                  color: cs.surfaceContainerHighest,
+                                  child: const Center(
+                                    child: Icon(Icons.cloud_download_outlined),
+                                  ),
+                                ),
+                        ),
+                      ),
+                      Positioned(
+                        top: 4,
+                        right: 4,
+                        child: GestureDetector(
+                          onTap: () => widget.controller.deleteAttachment(img),
+                          child: Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: const BoxDecoration(
+                              color: Colors.black54,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.close,
+                              size: 14,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+        ],
+
+        ...files.map(
+          (att) => Card(
+            margin: const EdgeInsets.only(bottom: 6),
+            child: ListTile(
+              dense: true,
+              leading: Icon(Icons.insert_drive_file_outlined, color: cs.primary),
+              title: Text(
+                att.fileName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(att.formattedSize),
+              onTap: () => _openAttachment(att),
+              trailing: IconButton(
+                tooltip: '删除附件',
+                icon: const Icon(Icons.delete_outline, size: 18),
+                onPressed: () => widget.controller.deleteAttachment(att),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+
+    if (widget.isFullScreen) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('任务详情')),
+        body: body,
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(left: BorderSide(color: cs.outlineVariant)),
+      ),
+      child: body,
+    );
+  }
+}

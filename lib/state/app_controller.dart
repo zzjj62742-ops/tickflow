@@ -1,0 +1,496 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
+
+import '../models/attachment_item.dart';
+import '../models/subtask_item.dart';
+import '../models/task_item.dart';
+import '../models/task_list.dart';
+import '../services/attachment_service.dart';
+import '../services/database_service.dart';
+import '../services/reminder_service.dart';
+import '../services/settings_service.dart';
+import '../services/sync_service.dart';
+
+enum SmartFilter { all, today, next7Days, completed }
+
+class AppController extends ChangeNotifier {
+  final _uuid = const Uuid();
+  final _db = DatabaseService.instance;
+
+  List<TaskList> _lists = [];
+  List<TaskItem> _tasks = [];
+  List<SubtaskItem> _subtasks = [];
+  List<AttachmentItem> _attachments = [];
+
+  SmartFilter? _activeSmartFilter = SmartFilter.today;
+  String? _activeListId;
+  String? _selectedTaskId;
+  String _searchQuery = '';
+
+  WebDavConfig _webDavConfig = const WebDavConfig();
+  bool _isSyncing = false;
+  String? _syncStatusMessage;
+  Timer? _autoSyncDebounce;
+
+  bool _isLoading = true;
+
+  List<TaskList> get lists => _lists;
+  List<TaskItem> get allTasks => _tasks;
+  SmartFilter? get activeSmartFilter => _activeSmartFilter;
+  String? get activeListId => _activeListId;
+  String? get selectedTaskId => _selectedTaskId;
+  String get searchQuery => _searchQuery;
+  WebDavConfig get webDavConfig => _webDavConfig;
+  bool get isSyncing => _isSyncing;
+  String? get syncStatusMessage => _syncStatusMessage;
+  bool get isLoading => _isLoading;
+
+  TaskItem? get selectedTask {
+    if (_selectedTaskId == null) return null;
+    for (final t in _tasks) {
+      if (t.id == _selectedTaskId) return t;
+    }
+    return null;
+  }
+
+  String get currentSectionTitle {
+    if (_searchQuery.trim().isNotEmpty) {
+      return '搜索："${_searchQuery.trim()}"';
+    }
+    if (_activeSmartFilter != null) {
+      switch (_activeSmartFilter!) {
+        case SmartFilter.all:
+          return '所有任务';
+        case SmartFilter.today:
+          return '今天';
+        case SmartFilter.next7Days:
+          return '最近7天';
+        case SmartFilter.completed:
+          return '已完成';
+      }
+    }
+    final list = getListById(_activeListId);
+    return list?.name ?? '收集箱';
+  }
+
+  TaskList? getListById(String? id) {
+    if (id == null) return null;
+    for (final l in _lists) {
+      if (l.id == id) return l;
+    }
+    return null;
+  }
+
+  List<SubtaskItem> subtasksForTask(String taskId) {
+    return _subtasks.where((s) => s.taskId == taskId).toList()
+      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+  }
+
+  List<AttachmentItem> attachmentsForTask(String taskId) {
+    return _attachments.where((a) => a.taskId == taskId).toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+  }
+
+  int countForSmartFilter(SmartFilter filter) {
+    return _filterTasks(smart: filter, listId: null, query: '').length;
+  }
+
+  int countForList(String listId) {
+    return _tasks.where((t) => !t.isCompleted && t.listId == listId).length;
+  }
+
+  List<TaskItem> get visibleTasks => _filterTasks(
+        smart: _activeSmartFilter,
+        listId: _activeListId,
+        query: _searchQuery,
+      );
+
+  List<TaskItem> _filterTasks({
+    required SmartFilter? smart,
+    required String? listId,
+    required String query,
+  }) {
+    Iterable<TaskItem> items = _tasks;
+    final q = query.trim().toLowerCase();
+
+    if (q.isNotEmpty) {
+      items = items.where(
+        (t) =>
+            t.title.toLowerCase().contains(q) ||
+            t.notes.toLowerCase().contains(q),
+      );
+    } else if (smart != null) {
+      final now = DateTime.now();
+      final endOfToday = DateTime(now.year, now.month, now.day, 23, 59, 59);
+      final endOf7Days = endOfToday.add(const Duration(days: 7));
+
+      switch (smart) {
+        case SmartFilter.all:
+          items = items.where((t) => !t.isCompleted);
+          break;
+        case SmartFilter.today:
+          items = items.where((t) {
+            if (t.isCompleted || t.dueDate == null) return false;
+            return !t.dueDate!.toLocal().isAfter(endOfToday);
+          });
+          break;
+        case SmartFilter.next7Days:
+          items = items.where((t) {
+            if (t.isCompleted || t.dueDate == null) return false;
+            return !t.dueDate!.toLocal().isAfter(endOf7Days);
+          });
+          break;
+        case SmartFilter.completed:
+          items = items.where((t) => t.isCompleted);
+          break;
+      }
+    } else if (listId != null) {
+      items = items.where((t) => t.listId == listId);
+    }
+
+    final result = items.toList();
+    result.sort((a, b) {
+      if (a.isCompleted != b.isCompleted) {
+        return a.isCompleted ? 1 : -1;
+      }
+      if (a.priority.value != b.priority.value) {
+        return b.priority.value.compareTo(a.priority.value);
+      }
+      if (a.dueDate != null && b.dueDate != null) {
+        return a.dueDate!.compareTo(b.dueDate!);
+      }
+      if (a.dueDate != null) return -1;
+      if (b.dueDate != null) return 1;
+      return b.createdAt.compareTo(a.createdAt);
+    });
+    return result;
+  }
+
+  Future<void> initialize() async {
+    _isLoading = true;
+    notifyListeners();
+
+    await ReminderService.instance.init();
+    _webDavConfig = await SettingsService.instance.loadWebDavConfig();
+    await _reloadFromDb();
+
+    _isLoading = false;
+    notifyListeners();
+
+    if (_webDavConfig.isConfigured && _webDavConfig.autoSync) {
+      unawaited(syncNow(silent: true));
+    }
+  }
+
+  Future<void> _reloadFromDb() async {
+    _lists = await _db.getAllLists();
+    _tasks = await _db.getAllTasks();
+    _subtasks = await _db.getAllSubtasks();
+    _attachments = await _db.getAllAttachments();
+    await ReminderService.instance.rescheduleAll(_tasks);
+  }
+
+  void selectSmartFilter(SmartFilter filter) {
+    _activeSmartFilter = filter;
+    _activeListId = null;
+    notifyListeners();
+  }
+
+  void selectList(String listId) {
+    _activeSmartFilter = null;
+    _activeListId = listId;
+    notifyListeners();
+  }
+
+  void selectTask(String? taskId) {
+    _selectedTaskId = taskId;
+    notifyListeners();
+  }
+
+  void setSearchQuery(String query) {
+    _searchQuery = query;
+    notifyListeners();
+  }
+
+  // ---------- Lists ----------
+
+  Future<void> addList(String name, int colorValue) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    final list = TaskList(
+      id: _uuid.v4(),
+      name: trimmed,
+      colorValue: colorValue,
+      sortOrder: _lists.length,
+      updatedAt: DateTime.now().toUtc(),
+    );
+    await _db.upsertList(list);
+    await _reloadFromDb();
+    notifyListeners();
+    _scheduleAutoSync();
+  }
+
+  Future<void> deleteList(String listId) async {
+    if (listId == TaskList.inboxId) return;
+    final target = getListById(listId);
+    if (target == null) return;
+    final now = DateTime.now().toUtc();
+
+    // Move tasks in this list back to Inbox
+    for (final t in _tasks.where((t) => t.listId == listId)) {
+      await _db.upsertTask(t.copyWith(listId: TaskList.inboxId, updatedAt: now));
+    }
+    await _db.upsertList(target.copyWith(isDeleted: true, updatedAt: now));
+    if (_activeListId == listId) {
+      _activeSmartFilter = SmartFilter.today;
+      _activeListId = null;
+    }
+    await _reloadFromDb();
+    notifyListeners();
+    _scheduleAutoSync();
+  }
+
+  // ---------- Tasks ----------
+
+  Future<TaskItem> createTask({
+    required String title,
+    String? listId,
+    String notes = '',
+    TaskPriority priority = TaskPriority.none,
+    DateTime? dueDate,
+    DateTime? reminderAt,
+    RepeatRule repeatRule = RepeatRule.none,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final targetListId = listId ?? _activeListId ?? TaskList.inboxId;
+    final task = TaskItem(
+      id: _uuid.v4(),
+      listId: targetListId,
+      title: title.trim(),
+      notes: notes,
+      priority: priority,
+      dueDate: dueDate?.toUtc(),
+      reminderAt: reminderAt?.toUtc(),
+      repeatRule: repeatRule,
+      createdAt: now,
+      updatedAt: now,
+    );
+    await _db.upsertTask(task);
+    await ReminderService.instance.scheduleForTask(task);
+    await _reloadFromDb();
+    _selectedTaskId = task.id;
+    notifyListeners();
+    _scheduleAutoSync();
+    return task;
+  }
+
+  Future<void> updateTask(TaskItem updated) async {
+    final saved = updated.copyWith(updatedAt: DateTime.now().toUtc());
+    await _db.upsertTask(saved);
+    await ReminderService.instance.scheduleForTask(saved);
+    await _reloadFromDb();
+    notifyListeners();
+    _scheduleAutoSync();
+  }
+
+  Future<void> toggleTaskCompleted(TaskItem task) async {
+    final now = DateTime.now().toUtc();
+    final nextCompleted = !task.isCompleted;
+
+    if (nextCompleted && task.repeatRule != RepeatRule.none) {
+      final baseDue = (task.dueDate ?? now).toLocal();
+      final nextDue = task.repeatRule.nextOccurrence(baseDue);
+      DateTime? nextReminder;
+      if (task.reminderAt != null && nextDue != null) {
+        final offset = task.reminderAt!.toLocal().difference(baseDue);
+        nextReminder = nextDue.add(offset);
+      }
+
+      // Mark current as completed
+      await _db.upsertTask(
+        task.copyWith(
+          isCompleted: true,
+          completedAt: now,
+          repeatRule: RepeatRule.none,
+          updatedAt: now,
+        ),
+      );
+      await ReminderService.instance.cancelForTask(task.id);
+
+      // Spawn next recurring task
+      if (nextDue != null) {
+        final nextTask = TaskItem(
+          id: _uuid.v4(),
+          listId: task.listId,
+          title: task.title,
+          notes: task.notes,
+          priority: task.priority,
+          dueDate: nextDue.toUtc(),
+          reminderAt: nextReminder?.toUtc(),
+          repeatRule: task.repeatRule,
+          createdAt: now,
+          updatedAt: now,
+        );
+        await _db.upsertTask(nextTask);
+        await ReminderService.instance.scheduleForTask(nextTask);
+      }
+    } else {
+      final updated = task.copyWith(
+        isCompleted: nextCompleted,
+        completedAt: nextCompleted ? now : null,
+        clearCompletedAt: !nextCompleted,
+        updatedAt: now,
+      );
+      await _db.upsertTask(updated);
+      await ReminderService.instance.scheduleForTask(updated);
+    }
+
+    await _reloadFromDb();
+    notifyListeners();
+    _scheduleAutoSync();
+  }
+
+  Future<void> deleteTask(TaskItem task) async {
+    final now = DateTime.now().toUtc();
+    await _db.upsertTask(task.copyWith(isDeleted: true, updatedAt: now));
+    await ReminderService.instance.cancelForTask(task.id);
+
+    for (final sub in subtasksForTask(task.id)) {
+      await _db.upsertSubtask(sub.copyWith(isDeleted: true, updatedAt: now));
+    }
+    for (final att in attachmentsForTask(task.id)) {
+      await _db.upsertAttachment(att.copyWith(isDeleted: true, updatedAt: now));
+      await AttachmentService.instance.deleteLocalFile(att.remoteName);
+    }
+
+    if (_selectedTaskId == task.id) {
+      _selectedTaskId = null;
+    }
+    await _reloadFromDb();
+    notifyListeners();
+    _scheduleAutoSync();
+  }
+
+  // ---------- Subtasks ----------
+
+  Future<void> addSubtask(String taskId, String title) async {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) return;
+    final existing = subtasksForTask(taskId);
+    final sub = SubtaskItem(
+      id: _uuid.v4(),
+      taskId: taskId,
+      title: trimmed,
+      sortOrder: existing.length,
+      updatedAt: DateTime.now().toUtc(),
+    );
+    await _db.upsertSubtask(sub);
+    await _reloadFromDb();
+    notifyListeners();
+    _scheduleAutoSync();
+  }
+
+  Future<void> toggleSubtask(SubtaskItem sub) async {
+    await _db.upsertSubtask(
+      sub.copyWith(
+        isCompleted: !sub.isCompleted,
+        updatedAt: DateTime.now().toUtc(),
+      ),
+    );
+    await _reloadFromDb();
+    notifyListeners();
+    _scheduleAutoSync();
+  }
+
+  Future<void> deleteSubtask(SubtaskItem sub) async {
+    await _db.upsertSubtask(
+      sub.copyWith(
+        isDeleted: true,
+        updatedAt: DateTime.now().toUtc(),
+      ),
+    );
+    await _reloadFromDb();
+    notifyListeners();
+    _scheduleAutoSync();
+  }
+
+  // ---------- Attachments ----------
+
+  Future<int> pickAndAddAttachments(
+    String taskId, {
+    bool imagesOnly = false,
+  }) async {
+    final picked = await AttachmentService.instance.pickAttachments(
+      taskId: taskId,
+      imagesOnly: imagesOnly,
+    );
+    if (picked.isEmpty) return 0;
+    for (final att in picked) {
+      await _db.upsertAttachment(att);
+    }
+    await _reloadFromDb();
+    notifyListeners();
+    _scheduleAutoSync();
+    return picked.length;
+  }
+
+  Future<void> deleteAttachment(AttachmentItem att) async {
+    await _db.upsertAttachment(
+      att.copyWith(isDeleted: true, updatedAt: DateTime.now().toUtc()),
+    );
+    await AttachmentService.instance.deleteLocalFile(att.remoteName);
+    await _reloadFromDb();
+    notifyListeners();
+    _scheduleAutoSync();
+  }
+
+  // ---------- Sync ----------
+
+  Future<void> saveWebDavConfig(WebDavConfig config) async {
+    _webDavConfig = config;
+    await SettingsService.instance.saveWebDavConfig(config);
+    notifyListeners();
+  }
+
+  void _scheduleAutoSync() {
+    if (!_webDavConfig.isConfigured || !_webDavConfig.autoSync) return;
+    _autoSyncDebounce?.cancel();
+    _autoSyncDebounce = Timer(const Duration(seconds: 4), () {
+      unawaited(syncNow(silent: true));
+    });
+  }
+
+  Future<SyncResult> syncNow({bool silent = false}) async {
+    if (_isSyncing) {
+      return SyncResult(
+        success: false,
+        message: '正在同步中，请稍候…',
+        syncedAt: DateTime.now(),
+      );
+    }
+    _isSyncing = true;
+    if (!silent) {
+      _syncStatusMessage = '正在与 WebDAV 同步…';
+    }
+    notifyListeners();
+
+    final result = await SyncService.instance.syncNow(_webDavConfig);
+    if (result.success) {
+      _webDavConfig = _webDavConfig.copyWith(lastSyncAt: result.syncedAt);
+      await _reloadFromDb();
+    }
+    _isSyncing = false;
+    _syncStatusMessage = result.message;
+    notifyListeners();
+    return result;
+  }
+
+  @override
+  void dispose() {
+    _autoSyncDebounce?.cancel();
+    ReminderService.instance.dispose();
+    super.dispose();
+  }
+}

@@ -1,0 +1,158 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+
+class WebDavException implements Exception {
+  final int? statusCode;
+  final String message;
+
+  WebDavException(this.message, {this.statusCode});
+
+  @override
+  String toString() =>
+      statusCode != null ? 'WebDAV ($statusCode): $message' : 'WebDAV: $message';
+}
+
+class WebDavClient {
+  final String baseUrl;
+  final String username;
+  final String password;
+  final http.Client _client;
+
+  WebDavClient({
+    required String baseUrl,
+    required this.username,
+    required this.password,
+    http.Client? client,
+  })  : baseUrl = baseUrl.endsWith('/') ? baseUrl : '$baseUrl/',
+        _client = client ?? http.Client();
+
+  Map<String, String> get _authHeaders {
+    final token = base64Encode(utf8.encode('$username:$password'));
+    return {
+      'Authorization': 'Basic $token',
+      'User-Agent': 'TickFlow/1.0',
+    };
+  }
+
+  Uri _resolve(String relativePath) {
+    final cleaned = relativePath.startsWith('/')
+        ? relativePath.substring(1)
+        : relativePath;
+    return Uri.parse('$baseUrl$cleaned');
+  }
+
+  Future<void> testConnection() async {
+    final request = http.Request('PROPFIND', Uri.parse(baseUrl));
+    request.headers.addAll(_authHeaders);
+    request.headers['Depth'] = '0';
+    final streamed = await _client.send(request).timeout(
+          const Duration(seconds: 15),
+        );
+    final status = streamed.statusCode;
+    await streamed.stream.drain<void>();
+    if (status == 401 || status == 403) {
+      throw WebDavException('账号或应用密码错误，请检查坚果云 WebDAV 应用密码', statusCode: status);
+    }
+    if (status < 200 || status >= 300) {
+      throw WebDavException('连接 WebDAV 失败', statusCode: status);
+    }
+  }
+
+  Future<void> ensureDirectory(String relativePath) async {
+    final normalized =
+        relativePath.endsWith('/') ? relativePath : '$relativePath/';
+    final request = http.Request('MKCOL', _resolve(normalized));
+    request.headers.addAll(_authHeaders);
+    final streamed = await _client.send(request).timeout(
+          const Duration(seconds: 15),
+        );
+    final status = streamed.statusCode;
+    await streamed.stream.drain<void>();
+    // 201 Created, 405 Method Not Allowed (already exists), 301/409 (exists)
+    if (status == 201 || status == 200 || status == 405 || status == 301) {
+      return;
+    }
+    if (status == 401 || status == 403) {
+      throw WebDavException('没有目录创建权限，请检查账号密码', statusCode: status);
+    }
+    // Check with PROPFIND whether directory already exists
+    if (!await exists(normalized)) {
+      throw WebDavException('无法创建远端目录 $normalized', statusCode: status);
+    }
+  }
+
+  Future<bool> exists(String relativePath) async {
+    final request = http.Request('HEAD', _resolve(relativePath));
+    request.headers.addAll(_authHeaders);
+    final streamed = await _client.send(request).timeout(
+          const Duration(seconds: 15),
+        );
+    final status = streamed.statusCode;
+    await streamed.stream.drain<void>();
+    if (status >= 200 && status < 300) return true;
+    if (status == 404) return false;
+    // Fallback to PROPFIND if HEAD is not allowed on collections
+    if (status == 405 || status == 400) {
+      final propReq = http.Request('PROPFIND', _resolve(relativePath));
+      propReq.headers.addAll(_authHeaders);
+      propReq.headers['Depth'] = '0';
+      final propRes = await _client.send(propReq).timeout(
+            const Duration(seconds: 15),
+          );
+      await propRes.stream.drain<void>();
+      return propRes.statusCode >= 200 && propRes.statusCode < 300;
+    }
+    return false;
+  }
+
+  Future<Uint8List?> downloadBytes(String relativePath) async {
+    final res = await _client
+        .get(_resolve(relativePath), headers: _authHeaders)
+        .timeout(const Duration(seconds: 60));
+    if (res.statusCode == 404) return null;
+    if (res.statusCode == 401 || res.statusCode == 403) {
+      throw WebDavException('认证失败，请检查 WebDAV 账号密码', statusCode: res.statusCode);
+    }
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw WebDavException('下载失败: $relativePath', statusCode: res.statusCode);
+    }
+    return res.bodyBytes;
+  }
+
+  Future<void> uploadBytes(
+    String relativePath,
+    Uint8List bytes, {
+    String contentType = 'application/octet-stream',
+  }) async {
+    final headers = {
+      ..._authHeaders,
+      'Content-Type': contentType,
+    };
+    final res = await _client
+        .put(_resolve(relativePath), headers: headers, body: bytes)
+        .timeout(const Duration(seconds: 90));
+    if (res.statusCode == 401 || res.statusCode == 403) {
+      throw WebDavException('上传认证失败，请检查 WebDAV 账号密码', statusCode: res.statusCode);
+    }
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw WebDavException('上传失败: $relativePath', statusCode: res.statusCode);
+    }
+  }
+
+  Future<void> delete(String relativePath) async {
+    final res = await _client
+        .delete(_resolve(relativePath), headers: _authHeaders)
+        .timeout(const Duration(seconds: 20));
+    if (res.statusCode == 404) return;
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw WebDavException('删除远端文件失败: $relativePath',
+          statusCode: res.statusCode);
+    }
+  }
+
+  void close() {
+    _client.close();
+  }
+}

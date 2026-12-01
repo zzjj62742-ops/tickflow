@@ -1,0 +1,130 @@
+name: Build Windows & Android
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.4'
+          channel: 'stable'
+          cache: true
+
+      - name: Generate Android scaffold
+        run: flutter create --platforms=android --org com.tickflow --project-name tickflow .
+
+      - name: Configure Android permissions & desugaring
+        run: |
+          python3 - << 'EOF'
+          from pathlib import Path
+
+          # 1. Patch AndroidManifest.xml
+          manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+          manifest = manifest_path.read_text(encoding="utf-8")
+          perms = [
+              '<uses-permission android:name="android.permission.INTERNET"/>',
+              '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>',
+              '<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>',
+          ]
+          inject = "\n    ".join(p for p in perms if p not in manifest)
+          if inject:
+              manifest = manifest.replace(
+                  "<application",
+                  f"    {inject}\n    <application",
+                  1,
+              )
+          manifest = manifest.replace('android:label="tickflow"', 'android:label="轻滴清单"')
+          manifest_path.write_text(manifest, encoding="utf-8")
+
+          # 2. Patch android/app/build.gradle for coreLibraryDesugaring
+          gradle_path = Path("android/app/build.gradle")
+          gradle = gradle_path.read_text(encoding="utf-8")
+          if "coreLibraryDesugaringEnabled" not in gradle:
+              gradle = gradle.replace(
+                  "compileOptions {",
+                  "compileOptions {\n        coreLibraryDesugaringEnabled true",
+                  1,
+              )
+          if "multiDexEnabled" not in gradle:
+              gradle = gradle.replace(
+                  "defaultConfig {",
+                  "defaultConfig {\n        multiDexEnabled true",
+                  1,
+              )
+          if "desugar_jdk_libs" not in gradle:
+              if "dependencies {" in gradle:
+                  gradle = gradle.replace(
+                      "dependencies {",
+                      "dependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'",
+                      1,
+                  )
+              else:
+                  gradle += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
+          gradle_path.write_text(gradle, encoding="utf-8")
+          EOF
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze & Test
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Build Android Release APK
+        run: flutter build apk --release
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TickFlow-Android-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+  build-windows:
+    name: Build Windows x64
+    runs-on: windows-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.4'
+          channel: 'stable'
+          cache: true
+
+      - name: Generate Windows scaffold
+        run: flutter create --platforms=windows --org com.tickflow --project-name tickflow .
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Windows Release
+        run: flutter build windows --release
+
+      - name: Package Windows ZIP
+        shell: pwsh
+        run: Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "TickFlow-Windows-x64.zip" -Force
+
+      - name: Upload Windows ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: TickFlow-Windows-x64
+          path: TickFlow-Windows-x64.zip

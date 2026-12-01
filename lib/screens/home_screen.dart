@@ -1,0 +1,605 @@
+import 'package:flutter/material.dart';
+
+import '../models/task_list.dart';
+import '../services/reminder_service.dart';
+import '../state/app_controller.dart';
+import '../widgets/add_task_dialog.dart';
+import '../widgets/sync_settings_dialog.dart';
+import '../widgets/task_detail_panel.dart';
+import '../widgets/task_tile.dart';
+
+class HomeScreen extends StatefulWidget {
+  final AppController controller;
+
+  const HomeScreen({super.key, required this.controller});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final _quickAddCtrl = TextEditingController();
+  final _searchCtrl = TextEditingController();
+  bool _showSearch = false;
+
+  static const _listPalette = [
+    0xFF4772FA,
+    0xFFFF8F00,
+    0xFF26A69A,
+    0xFFE53935,
+    0xFF8E24AA,
+    0xFF43A047,
+    0xFF546E7A,
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    ReminderService.instance.startForegroundWatcher(
+      getTasks: () => widget.controller.allTasks,
+      onReminderTriggered: (task) {
+        if (!mounted) return;
+        showDialog<void>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Row(
+              children: [
+                Icon(Icons.notifications_active, color: Color(0xFF4772FA)),
+                SizedBox(width: 8),
+                Text('任务提醒'),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  task.title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (task.notes.trim().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(task.notes),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('知道了'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  widget.controller.toggleTaskCompleted(task);
+                },
+                child: const Text('标记完成'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _quickAddCtrl.dispose();
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _showAddListDialog() async {
+    final nameCtrl = TextEditingController();
+    var selectedColor = _listPalette.first;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: const Text('新建清单'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: '例如：学习、购物、项目资料',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                children: _listPalette.map((colorVal) {
+                  final active = colorVal == selectedColor;
+                  return GestureDetector(
+                    onTap: () => setDlgState(() => selectedColor = colorVal),
+                    child: CircleAvatar(
+                      radius: 14,
+                      backgroundColor: Color(colorVal),
+                      child: active
+                          ? const Icon(Icons.check, size: 16, color: Colors.white)
+                          : null,
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                if (nameCtrl.text.trim().isEmpty) return;
+                await widget.controller.addList(nameCtrl.text, selectedColor);
+                if (ctx.mounted) Navigator.of(ctx).pop();
+              },
+              child: const Text('创建'),
+            ),
+          ],
+        ),
+      ),
+    );
+    nameCtrl.dispose();
+  }
+
+  Future<void> _openSyncSettings() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => SyncSettingsDialog(controller: widget.controller),
+    );
+  }
+
+  Future<void> _triggerSync() async {
+    if (!widget.controller.webDavConfig.isConfigured) {
+      await _openSyncSettings();
+      return;
+    }
+    final res = await widget.controller.syncNow();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(res.message),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Widget _buildSidebar({bool inDrawer = false}) {
+    final ctrl = widget.controller;
+    final cs = Theme.of(context).colorScheme;
+
+    void closeIfDrawer() {
+      if (inDrawer) Navigator.of(context).pop();
+    }
+
+    Widget navItem({
+      required IconData icon,
+      required Color iconColor,
+      required String label,
+      required int count,
+      required bool selected,
+      required VoidCallback onTap,
+      Widget? trailing,
+    }) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: ListTile(
+          dense: true,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          selected: selected,
+          selectedTileColor: cs.primary.withAlpha(26),
+          leading: Icon(icon, size: 20, color: iconColor),
+          title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          trailing: trailing ??
+              (count > 0
+                  ? Text(
+                      '$count',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: cs.onSurface.withAlpha(140),
+                      ),
+                    )
+                  : null),
+          onTap: () {
+            onTap();
+            closeIfDrawer();
+          },
+        ),
+      );
+    }
+
+    return Container(
+      width: 245,
+      color: cs.surfaceContainerLowest,
+      child: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
+              child: Row(
+                children: [
+                  Icon(Icons.check_circle, color: cs.primary, size: 26),
+                  const SizedBox(width: 8),
+                  const Text(
+                    '轻滴清单',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: '坚果云 / WebDAV 同步设置',
+                    icon: const Icon(Icons.cloud_outlined, size: 20),
+                    onPressed: () {
+                      closeIfDrawer();
+                      _openSyncSettings();
+                    },
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                children: [
+                  navItem(
+                    icon: Icons.today,
+                    iconColor: cs.primary,
+                    label: '今天',
+                    count: ctrl.countForSmartFilter(SmartFilter.today),
+                    selected: ctrl.activeSmartFilter == SmartFilter.today,
+                    onTap: () => ctrl.selectSmartFilter(SmartFilter.today),
+                  ),
+                  navItem(
+                    icon: Icons.date_range,
+                    iconColor: Colors.orange,
+                    label: '最近7天',
+                    count: ctrl.countForSmartFilter(SmartFilter.next7Days),
+                    selected: ctrl.activeSmartFilter == SmartFilter.next7Days,
+                    onTap: () => ctrl.selectSmartFilter(SmartFilter.next7Days),
+                  ),
+                  navItem(
+                    icon: Icons.inbox_outlined,
+                    iconColor: Colors.teal,
+                    label: '所有任务',
+                    count: ctrl.countForSmartFilter(SmartFilter.all),
+                    selected: ctrl.activeSmartFilter == SmartFilter.all,
+                    onTap: () => ctrl.selectSmartFilter(SmartFilter.all),
+                  ),
+                  navItem(
+                    icon: Icons.check_circle_outline,
+                    iconColor: Colors.green,
+                    label: '已完成',
+                    count: ctrl.countForSmartFilter(SmartFilter.completed),
+                    selected: ctrl.activeSmartFilter == SmartFilter.completed,
+                    onTap: () => ctrl.selectSmartFilter(SmartFilter.completed),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: Divider(),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      children: [
+                        Text(
+                          '我的清单',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: cs.onSurface.withAlpha(140),
+                          ),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          tooltip: '新建清单',
+                          icon: const Icon(Icons.add, size: 18),
+                          onPressed: _showAddListDialog,
+                        ),
+                      ],
+                    ),
+                  ),
+                  ...ctrl.lists.map(
+                    (list) => navItem(
+                      icon: Icons.list_rounded,
+                      iconColor: list.color,
+                      label: list.name,
+                      count: ctrl.countForList(list.id),
+                      selected: ctrl.activeListId == list.id,
+                      onTap: () => ctrl.selectList(list.id),
+                      trailing: list.id == TaskList.inboxId
+                          ? null
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (ctrl.countForList(list.id) > 0)
+                                  Text(
+                                    '${ctrl.countForList(list.id)}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: cs.onSurface.withAlpha(140),
+                                    ),
+                                  ),
+                                IconButton(
+                                  tooltip: '删除清单',
+                                  icon: const Icon(Icons.close, size: 14),
+                                  onPressed: () => ctrl.deleteList(list.id),
+                                ),
+                              ],
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              dense: true,
+              leading: ctrl.isSyncing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Icon(
+                      ctrl.webDavConfig.isConfigured
+                          ? Icons.cloud_done_outlined
+                          : Icons.cloud_off_outlined,
+                      size: 18,
+                      color: ctrl.webDavConfig.isConfigured
+                          ? Colors.green
+                          : cs.outline,
+                    ),
+              title: Text(
+                ctrl.webDavConfig.isConfigured ? '立即同步（WebDAV）' : '配置坚果云同步',
+                style: const TextStyle(fontSize: 13),
+              ),
+              onTap: () {
+                closeIfDrawer();
+                _triggerSync();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTaskListPane({required bool isWide}) {
+    final ctrl = widget.controller;
+    final tasks = ctrl.visibleTasks;
+    final cs = Theme.of(context).colorScheme;
+
+    return Column(
+      children: [
+        if (_showSearch)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: TextField(
+              controller: _searchCtrl,
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: '搜索任务标题或备注…',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () {
+                    _searchCtrl.clear();
+                    ctrl.setSearchQuery('');
+                    setState(() => _showSearch = false);
+                  },
+                ),
+                isDense: true,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onChanged: ctrl.setSearchQuery,
+            ),
+          ),
+
+        // Quick inline add bar
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _quickAddCtrl,
+                  decoration: InputDecoration(
+                    hintText: '+ 快速添加任务到「${ctrl.currentSectionTitle}」，回车保存',
+                    isDense: true,
+                    filled: true,
+                    fillColor: cs.surfaceContainerHighest.withAlpha(110),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                  onSubmitted: (val) async {
+                    if (val.trim().isEmpty) return;
+                    DateTime? due;
+                    if (ctrl.activeSmartFilter == SmartFilter.today) {
+                      final now = DateTime.now();
+                      due = DateTime(now.year, now.month, now.day, 18, 0);
+                    }
+                    await ctrl.createTask(title: val, dueDate: due);
+                    _quickAddCtrl.clear();
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filled(
+                tooltip: '详细新建任务',
+                icon: const Icon(Icons.add),
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => AddTaskDialog(controller: ctrl),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        Expanded(
+          child: tasks.isEmpty
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.task_alt_rounded,
+                        size: 56,
+                        color: cs.outline.withAlpha(120),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        '这里还没有任务',
+                        style: TextStyle(color: cs.onSurface.withAlpha(140)),
+                      ),
+                    ],
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.only(bottom: 80),
+                  itemCount: tasks.length,
+                  itemBuilder: (_, index) {
+                    final task = tasks[index];
+                    final subtasks = ctrl.subtasksForTask(task.id);
+                    final attachments = ctrl.attachmentsForTask(task.id);
+                    return TaskTile(
+                      task: task,
+                      list: ctrl.getListById(task.listId),
+                      subtaskCount: subtasks.length,
+                      completedSubtaskCount:
+                          subtasks.where((s) => s.isCompleted).length,
+                      attachmentCount: attachments.length,
+                      isSelected: isWide && ctrl.selectedTaskId == task.id,
+                      onToggle: () => ctrl.toggleTaskCompleted(task),
+                      onTap: () {
+                        ctrl.selectTask(task.id);
+                        if (!isWide) {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => AnimatedBuilder(
+                                animation: ctrl,
+                                builder: (_, __) {
+                                  final latest = ctrl.allTasks.firstWhere(
+                                    (t) => t.id == task.id,
+                                    orElse: () => task,
+                                  );
+                                  return TaskDetailPanel(
+                                    controller: ctrl,
+                                    task: latest,
+                                    isFullScreen: true,
+                                  );
+                                },
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: widget.controller,
+      builder: (context, _) {
+        final ctrl = widget.controller;
+        if (ctrl.isLoading) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+
+        final width = MediaQuery.of(context).size.width;
+        final isWide = width >= 900;
+        final selectedTask = ctrl.selectedTask;
+
+        return Scaffold(
+          drawer: isWide ? null : Drawer(child: _buildSidebar(inDrawer: true)),
+          appBar: AppBar(
+            title: Text(ctrl.currentSectionTitle),
+            actions: [
+              IconButton(
+                tooltip: '搜索任务',
+                icon: const Icon(Icons.search),
+                onPressed: () => setState(() => _showSearch = !_showSearch),
+              ),
+              IconButton(
+                tooltip: '立即同步',
+                icon: ctrl.isSyncing
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.sync),
+                onPressed: ctrl.isSyncing ? null : _triggerSync,
+              ),
+              IconButton(
+                tooltip: '同步设置',
+                icon: const Icon(Icons.settings_outlined),
+                onPressed: _openSyncSettings,
+              ),
+            ],
+          ),
+          body: isWide
+              ? Row(
+                  children: [
+                    _buildSidebar(),
+                    const VerticalDivider(width: 1),
+                    Expanded(
+                      flex: 5,
+                      child: _buildTaskListPane(isWide: true),
+                    ),
+                    Expanded(
+                      flex: 5,
+                      child: selectedTask != null
+                          ? TaskDetailPanel(
+                              controller: ctrl,
+                              task: selectedTask,
+                            )
+                          : Center(
+                              child: Text(
+                                '点击左侧任务查看详情、子任务与图片/文件附件',
+                                style: TextStyle(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurface
+                                      .withAlpha(130),
+                                ),
+                              ),
+                            ),
+                    ),
+                  ],
+                )
+              : _buildTaskListPane(isWide: false),
+          floatingActionButton: isWide
+              ? null
+              : FloatingActionButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => AddTaskDialog(controller: ctrl),
+                  ),
+                  child: const Icon(Icons.add),
+                ),
+        );
+      },
+    );
+  }
+}
