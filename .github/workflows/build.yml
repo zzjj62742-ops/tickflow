@@ -27,7 +27,9 @@ jobs:
           cache: true
 
       - name: Generate Android scaffold
-        run: flutter create --platforms=android --org com.tickflow --project-name tickflow .
+        run: |
+          flutter create --platforms=android --org com.tickflow --project-name tickflow .
+          rm -f test/widget_test.dart
 
       - name: Configure Android permissions & desugaring
         run: |
@@ -98,7 +100,7 @@ jobs:
 
   build-windows:
     name: Build Windows x64
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -111,7 +113,10 @@ jobs:
           cache: true
 
       - name: Generate Windows scaffold
-        run: flutter create --platforms=windows --org com.tickflow --project-name tickflow .
+        shell: pwsh
+        run: |
+          flutter create --platforms=windows --org com.tickflow --project-name tickflow .
+          Remove-Item -Force -ErrorAction SilentlyContinue test\widget_test.dart
 
       - name: Install dependencies
         run: flutter pub get
