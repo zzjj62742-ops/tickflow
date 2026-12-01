@@ -350,14 +350,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     onTap: () => ctrl.selectSmartFilter(SmartFilter.next7Days),
                   ),
                   navItem(
-                    icon: Icons.calendar_month_outlined,
-                    iconColor: Colors.purple,
-                    label: '月历视图',
-                    count: 0,
-                    selected: ctrl.activeSmartFilter == SmartFilter.calendar,
-                    onTap: () => ctrl.selectSmartFilter(SmartFilter.calendar),
-                  ),
-                  navItem(
                     icon: Icons.inbox_outlined,
                     iconColor: Colors.teal,
                     label: '所有任务',
@@ -372,6 +364,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     count: ctrl.countForSmartFilter(SmartFilter.completed),
                     selected: ctrl.activeSmartFilter == SmartFilter.completed,
                     onTap: () => ctrl.selectSmartFilter(SmartFilter.completed),
+                  ),
+                  navItem(
+                    icon: Icons.calendar_month_outlined,
+                    iconColor: Colors.purple,
+                    label: '月历视图',
+                    count: 0,
+                    selected: ctrl.activeSmartFilter == SmartFilter.calendar,
+                    onTap: () => ctrl.selectSmartFilter(SmartFilter.calendar),
                   ),
                   const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -891,29 +891,36 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   children: [
                     _buildSidebar(),
                     const VerticalDivider(width: 1),
-                    Expanded(
-                      flex: 5,
-                      child: _buildTaskListPane(isWide: true),
-                    ),
-                    Expanded(
-                      flex: 5,
-                      child: selectedTask != null
-                          ? TaskDetailPanel(
-                              controller: ctrl,
-                              task: selectedTask,
-                            )
-                          : Center(
-                              child: Text(
-                                '点击左侧任务查看详情、子任务与图片/文件附件',
-                                style: TextStyle(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurface
-                                      .withAlpha(130),
+                    if (ctrl.activeSmartFilter == SmartFilter.calendar &&
+                        ctrl.searchQuery.trim().isEmpty)
+                      Expanded(
+                        child: _buildTaskListPane(isWide: true),
+                      )
+                    else ...[
+                      Expanded(
+                        flex: 5,
+                        child: _buildTaskListPane(isWide: true),
+                      ),
+                      Expanded(
+                        flex: 5,
+                        child: selectedTask != null
+                            ? TaskDetailPanel(
+                                controller: ctrl,
+                                task: selectedTask,
+                              )
+                            : Center(
+                                child: Text(
+                                  '点击左侧任务查看详情、子任务与图片/文件附件',
+                                  style: TextStyle(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface
+                                        .withAlpha(130),
+                                  ),
                                 ),
                               ),
-                            ),
-                    ),
+                      ),
+                    ],
                   ],
                 )
               : _buildTaskListPane(isWide: false),

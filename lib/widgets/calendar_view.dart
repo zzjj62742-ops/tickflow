@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../models/task_item.dart';
 import '../state/app_controller.dart';
+import 'task_detail_panel.dart';
 import 'task_tile.dart';
 
 class CalendarView extends StatefulWidget {
@@ -74,6 +75,410 @@ class _CalendarViewState extends State<CalendarView> {
     });
   }
 
+  Future<void> _openTaskDetailModal(String taskId) async {
+    if (!widget.isWide) {
+      widget.onOpenTask(taskId);
+      return;
+    }
+    final ctrl = widget.controller;
+    ctrl.selectTask(taskId);
+    await showDialog<void>(
+      context: context,
+      builder: (_) => Dialog(
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        child: SizedBox(
+          width: 560,
+          height: 640,
+          child: AnimatedBuilder(
+            animation: ctrl,
+            builder: (ctx, __) {
+              TaskItem? latest;
+              for (final t in ctrl.allTasks) {
+                if (t.id == taskId) {
+                  latest = t;
+                  break;
+                }
+              }
+              if (latest == null) {
+                return const Center(child: Text('任务已删除'));
+              }
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 8, 0),
+                    child: Row(
+                      children: [
+                        const Text(
+                          '日程详情',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.of(ctx).pop(),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: TaskDetailPanel(
+                      controller: ctrl,
+                      task: latest,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openDayPopup(DateTime date) async {
+    final addCtrl = TextEditingController();
+    final ctrl = widget.controller;
+    final label = DateFormat('yyyy年M月d日').format(date);
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        child: SizedBox(
+          width: 460,
+          height: 480,
+          child: AnimatedBuilder(
+            animation: ctrl,
+            builder: (_, __) {
+              final dayTasks = _tasksForDay(date);
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 8, 6),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.event, size: 20),
+                        const SizedBox(width: 8),
+                        Text(
+                          '$label 的日程（${dayTasks.length}）',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.of(ctx).pop(),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: addCtrl,
+                            autofocus: true,
+                            decoration: InputDecoration(
+                              hintText: '+ 添加新日程到 $label，回车保存',
+                              isDense: true,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            onSubmitted: (val) async {
+                              if (val.trim().isEmpty) return;
+                              final due = DateTime(
+                                date.year,
+                                date.month,
+                                date.day,
+                                18,
+                                0,
+                              );
+                              await ctrl.createTask(title: val, dueDate: due);
+                              addCtrl.clear();
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton.filled(
+                          icon: const Icon(Icons.add),
+                          onPressed: () async {
+                            if (addCtrl.text.trim().isEmpty) return;
+                            final due = DateTime(
+                              date.year,
+                              date.month,
+                              date.day,
+                              18,
+                              0,
+                            );
+                            await ctrl.createTask(
+                              title: addCtrl.text,
+                              dueDate: due,
+                            );
+                            addCtrl.clear();
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: dayTasks.isEmpty
+                        ? Center(
+                            child: Text(
+                              '当天暂无日程，在上方输入即可快速添加',
+                              style: TextStyle(
+                                color: Theme.of(ctx)
+                                    .colorScheme
+                                    .onSurface
+                                    .withAlpha(130),
+                              ),
+                            ),
+                          )
+                        : ListView.builder(
+                            itemCount: dayTasks.length,
+                            itemBuilder: (_, i) {
+                              final t = dayTasks[i];
+                              final subs = ctrl.subtasksForTask(t.id);
+                              final atts = ctrl.attachmentsForTask(t.id);
+                              return TaskTile(
+                                task: t,
+                                list: ctrl.getListById(t.listId),
+                                subtaskCount: subs.length,
+                                completedSubtaskCount:
+                                    subs.where((s) => s.isCompleted).length,
+                                attachmentCount: atts.length,
+                                isSelected: false,
+                                onToggle: () => ctrl.toggleTaskCompleted(t),
+                                onTap: () {
+                                  Navigator.of(ctx).pop();
+                                  _openTaskDetailModal(t.id);
+                                },
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    addCtrl.dispose();
+  }
+
+  Color _chipColor(TaskItem task, ColorScheme cs) {
+    if (task.priority != TaskPriority.none) return task.priority.color;
+    final list = widget.controller.getListById(task.listId);
+    return list?.color ?? cs.primary;
+  }
+
+  Widget _buildWideFullCalendar(
+    BuildContext context,
+    DateTime today,
+    int leadingEmpty,
+    int daysInMonth,
+    int numWeeks,
+  ) {
+    final cs = Theme.of(context).colorScheme;
+    final borderColor = cs.outlineVariant.withAlpha(160);
+
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
+            border: Border.all(color: borderColor),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: List.generate(numWeeks, (weekIdx) {
+              return Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: List.generate(7, (colIdx) {
+                    final cellIndex = weekIdx * 7 + colIdx;
+                    final dayNum = cellIndex - leadingEmpty + 1;
+                    final inMonth = dayNum >= 1 && dayNum <= daysInMonth;
+                    final date = inMonth
+                        ? DateTime(
+                            _focusedMonth.year,
+                            _focusedMonth.month,
+                            dayNum,
+                          )
+                        : null;
+                    final isToday = date != null && _isSameDay(date, today);
+                    final isSelected =
+                        date != null && _isSameDay(date, _selectedDay);
+                    final dayTasks =
+                        date != null ? _tasksForDay(date) : const <TaskItem>[];
+
+                    return Expanded(
+                      child: InkWell(
+                        onTap: date == null
+                            ? null
+                            : () {
+                                setState(() => _selectedDay = date);
+                                _openDayPopup(date);
+                              },
+                        child: Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            color: !inMonth
+                                ? cs.surfaceContainerLowest.withAlpha(120)
+                                : (isSelected
+                                    ? cs.primary.withAlpha(14)
+                                    : null),
+                            border: Border(
+                              right: colIdx < 6
+                                  ? BorderSide(color: borderColor, width: 0.8)
+                                  : BorderSide.none,
+                              bottom: weekIdx < numWeeks - 1
+                                  ? BorderSide(color: borderColor, width: 0.8)
+                                  : BorderSide.none,
+                            ),
+                          ),
+                          child: date == null
+                              ? const SizedBox.shrink()
+                              : Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Container(
+                                          width: 24,
+                                          height: 24,
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: isToday
+                                                ? cs.primary
+                                                : Colors.transparent,
+                                          ),
+                                          child: Text(
+                                            '$dayNum',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: isToday
+                                                  ? FontWeight.bold
+                                                  : FontWeight.w500,
+                                              color: isToday
+                                                  ? Colors.white
+                                                  : cs.onSurface,
+                                            ),
+                                          ),
+                                        ),
+                                        const Spacer(),
+                                        if (dayTasks.isNotEmpty)
+                                          Text(
+                                            '${dayTasks.length}',
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              color:
+                                                  cs.onSurface.withAlpha(110),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Expanded(
+                                      child: ListView(
+                                        physics:
+                                            const ClampingScrollPhysics(),
+                                        children: [
+                                          ...dayTasks.take(4).map((t) {
+                                            final c = _chipColor(t, cs);
+                                            return GestureDetector(
+                                              onTap: () =>
+                                                  _openTaskDetailModal(t.id),
+                                              child: Container(
+                                                margin: const EdgeInsets.only(
+                                                  bottom: 3,
+                                                ),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 5,
+                                                  vertical: 2,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: t.isCompleted
+                                                      ? cs.surfaceContainerHighest
+                                                      : c.withAlpha(32),
+                                                  borderRadius:
+                                                      BorderRadius.circular(4),
+                                                  border: Border(
+                                                    left: BorderSide(
+                                                      color: t.isCompleted
+                                                          ? cs.outline
+                                                          : c,
+                                                      width: 2.5,
+                                                    ),
+                                                  ),
+                                                ),
+                                                child: Text(
+                                                  t.title,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    decoration: t.isCompleted
+                                                        ? TextDecoration
+                                                            .lineThrough
+                                                        : null,
+                                                    color: t.isCompleted
+                                                        ? cs.onSurface
+                                                            .withAlpha(110)
+                                                        : cs.onSurface,
+                                                  ),
+                                                ),
+                                              ),
+                                            );
+                                          }),
+                                          if (dayTasks.length > 4)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                left: 4,
+                                              ),
+                                              child: Text(
+                                                '+${dayTasks.length - 4} 更多',
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  color: cs.primary,
+                                                  fontWeight: FontWeight.w500,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              );
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -81,19 +486,21 @@ class _CalendarViewState extends State<CalendarView> {
     final today = DateTime(now.year, now.month, now.day);
 
     final firstOfMonth = DateTime(_focusedMonth.year, _focusedMonth.month, 1);
-    final leadingEmpty = firstOfMonth.weekday - 1; // Monday = 1 -> 0 empty
+    final leadingEmpty = firstOfMonth.weekday - 1;
     final daysInMonth =
         DateTime(_focusedMonth.year, _focusedMonth.month + 1, 0).day;
-    final totalCells = ((leadingEmpty + daysInMonth + 6) ~/ 7) * 7;
+    final numWeeks = (leadingEmpty + daysInMonth + 6) ~/ 7;
+    final totalCells = numWeeks * 7;
 
     final selectedTasks = _tasksForDay(_selectedDay);
     final selectedLabel = DateFormat('yyyy年M月d日').format(_selectedDay);
+    final borderColor = cs.outlineVariant.withAlpha(150);
 
     return Column(
       children: [
         // Month navigation header
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+          padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
           child: Row(
             children: [
               IconButton(
@@ -112,7 +519,7 @@ class _CalendarViewState extends State<CalendarView> {
                 icon: const Icon(Icons.chevron_right),
                 onPressed: _nextMonth,
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
                   visualDensity: VisualDensity.compact,
@@ -120,24 +527,36 @@ class _CalendarViewState extends State<CalendarView> {
                 onPressed: _goToday,
                 child: const Text('今天'),
               ),
+              const Spacer(),
+              if (widget.isWide)
+                Text(
+                  '点击任意日期方块可添加或查看当日日程，点击日程条可编辑详情',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: cs.onSurface.withAlpha(130),
+                  ),
+                ),
             ],
           ),
         ),
 
         // Weekday labels
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
-            children: const ['一', '二', '三', '四', '五', '六', '日']
+            children: const ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
                 .map(
                   (w) => Expanded(
                     child: Center(
-                      child: Text(
-                        w,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.grey,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Text(
+                          w,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.grey,
+                          ),
                         ),
                       ),
                     ),
@@ -146,187 +565,184 @@ class _CalendarViewState extends State<CalendarView> {
                 .toList(),
           ),
         ),
-        const SizedBox(height: 4),
 
-        // Month grid
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 7,
-              childAspectRatio: 1.25,
-            ),
-            itemCount: totalCells,
-            itemBuilder: (_, index) {
-              final dayNum = index - leadingEmpty + 1;
-              if (dayNum < 1 || dayNum > daysInMonth) {
-                return const SizedBox.shrink();
-              }
-              final date = DateTime(
-                _focusedMonth.year,
-                _focusedMonth.month,
-                dayNum,
-              );
-              final isSelected = _isSameDay(date, _selectedDay);
-              final isToday = _isSameDay(date, today);
-              final dayTasks = _tasksForDay(date);
-              final activeTasks =
-                  dayTasks.where((t) => !t.isCompleted).toList();
-
-              return GestureDetector(
-                onTap: () => setState(() => _selectedDay = date),
-                child: Container(
-                  margin: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? cs.primary
-                        : (isToday
-                            ? cs.primary.withAlpha(28)
-                            : Colors.transparent),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        '$dayNum',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: isToday || isSelected
-                              ? FontWeight.w700
-                              : FontWeight.normal,
-                          color: isSelected
-                              ? Colors.white
-                              : (isToday ? cs.primary : cs.onSurface),
-                        ),
+        // Wide desktop: full-screen bordered calendar grid with task titles inside cells
+        if (widget.isWide)
+          _buildWideFullCalendar(
+            context,
+            today,
+            leadingEmpty,
+            daysInMonth,
+            numWeeks,
+          )
+        else ...[
+          // Mobile: bordered compact grid + selected day task list below
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: borderColor),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 7,
+                  childAspectRatio: 0.9,
+                ),
+                itemCount: totalCells,
+                itemBuilder: (_, index) {
+                  final dayNum = index - leadingEmpty + 1;
+                  if (dayNum < 1 || dayNum > daysInMonth) {
+                    return Container(
+                      decoration: BoxDecoration(
+                        border: Border.all(color: borderColor, width: 0.4),
+                        color: cs.surfaceContainerLowest.withAlpha(120),
                       ),
-                      const SizedBox(height: 3),
-                      if (dayTasks.isNotEmpty)
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            ...activeTasks.take(3).map(
-                                  (t) => Container(
-                                    width: 5,
-                                    height: 5,
-                                    margin: const EdgeInsets.symmetric(
-                                      horizontal: 1,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: isSelected
-                                          ? Colors.white
-                                          : (t.priority == TaskPriority.none
-                                              ? cs.primary
-                                              : t.priority.color),
-                                    ),
+                    );
+                  }
+                  final date = DateTime(
+                    _focusedMonth.year,
+                    _focusedMonth.month,
+                    dayNum,
+                  );
+                  final isSelected = _isSameDay(date, _selectedDay);
+                  final isToday = _isSameDay(date, today);
+                  final dayTasks = _tasksForDay(date);
+
+                  return GestureDetector(
+                    onTap: () => setState(() => _selectedDay = date),
+                    child: Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: borderColor, width: 0.4),
+                        color: isSelected
+                            ? cs.primary.withAlpha(30)
+                            : (isToday
+                                ? cs.primary.withAlpha(15)
+                                : Theme.of(context).cardColor),
+                      ),
+                      child: Column(
+                        children: [
+                          Text(
+                            '$dayNum',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: isToday || isSelected
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                              color: isToday ? cs.primary : cs.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          ...dayTasks.take(2).map(
+                                (t) => Container(
+                                  width: double.infinity,
+                                  margin: const EdgeInsets.only(bottom: 1),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _chipColor(t, cs).withAlpha(45),
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                  child: Text(
+                                    t.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 8),
                                   ),
                                 ),
-                            if (activeTasks.isEmpty)
-                              Container(
-                                width: 5,
-                                height: 5,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: isSelected
-                                      ? Colors.white70
-                                      : Colors.green.withAlpha(180),
-                                ),
                               ),
-                          ],
-                        ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-
-        const Divider(height: 12),
-
-        // Selected day header + quick add onto selected day
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
-          child: Row(
-            children: [
-              Text(
-                '$selectedLabel（${selectedTasks.length}）',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleSmall
-                    ?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextField(
-                  controller: _quickAddCtrl,
-                  decoration: InputDecoration(
-                    hintText: '+ 添加任务到 $selectedLabel，回车保存',
-                    isDense: true,
-                    filled: true,
-                    fillColor: cs.surfaceContainerHighest.withAlpha(110),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide.none,
+                        ],
+                      ),
                     ),
-                  ),
-                  onSubmitted: (val) async {
-                    if (val.trim().isEmpty) return;
-                    final due = DateTime(
-                      _selectedDay.year,
-                      _selectedDay.month,
-                      _selectedDay.day,
-                      18,
-                      0,
-                    );
-                    await widget.controller.createTask(
-                      title: val,
-                      dueDate: due,
-                    );
-                    _quickAddCtrl.clear();
-                  },
-                ),
+                  );
+                },
               ),
-            ],
+            ),
           ),
-        ),
-
-        // Tasks for selected day
-        Expanded(
-          child: selectedTasks.isEmpty
-              ? Center(
-                  child: Text(
-                    '$selectedLabel 暂无任务',
-                    style: TextStyle(color: cs.onSurface.withAlpha(130)),
-                  ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 70),
-                  itemCount: selectedTasks.length,
-                  itemBuilder: (_, idx) {
-                    final task = selectedTasks[idx];
-                    final subtasks = widget.controller.subtasksForTask(task.id);
-                    final attachments =
-                        widget.controller.attachmentsForTask(task.id);
-                    return TaskTile(
-                      task: task,
-                      list: widget.controller.getListById(task.listId),
-                      subtaskCount: subtasks.length,
-                      completedSubtaskCount:
-                          subtasks.where((s) => s.isCompleted).length,
-                      attachmentCount: attachments.length,
-                      isSelected: widget.isWide &&
-                          widget.controller.selectedTaskId == task.id,
-                      onToggle: () =>
-                          widget.controller.toggleTaskCompleted(task),
-                      onTap: () => widget.onOpenTask(task.id),
-                    );
-                  },
+          const Divider(height: 12),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+            child: Row(
+              children: [
+                Text(
+                  '$selectedLabel（${selectedTasks.length}）',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w600),
                 ),
-        ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _quickAddCtrl,
+                    decoration: InputDecoration(
+                      hintText: '+ 添加日程到 $selectedLabel',
+                      isDense: true,
+                      filled: true,
+                      fillColor: cs.surfaceContainerHighest.withAlpha(110),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                    onSubmitted: (val) async {
+                      if (val.trim().isEmpty) return;
+                      final due = DateTime(
+                        _selectedDay.year,
+                        _selectedDay.month,
+                        _selectedDay.day,
+                        18,
+                        0,
+                      );
+                      await widget.controller.createTask(
+                        title: val,
+                        dueDate: due,
+                      );
+                      _quickAddCtrl.clear();
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: selectedTasks.isEmpty
+                ? Center(
+                    child: Text(
+                      '$selectedLabel 暂无日程',
+                      style: TextStyle(color: cs.onSurface.withAlpha(130)),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.only(bottom: 70),
+                    itemCount: selectedTasks.length,
+                    itemBuilder: (_, idx) {
+                      final task = selectedTasks[idx];
+                      final subtasks =
+                          widget.controller.subtasksForTask(task.id);
+                      final attachments =
+                          widget.controller.attachmentsForTask(task.id);
+                      return TaskTile(
+                        task: task,
+                        list: widget.controller.getListById(task.listId),
+                        subtaskCount: subtasks.length,
+                        completedSubtaskCount:
+                            subtasks.where((s) => s.isCompleted).length,
+                        attachmentCount: attachments.length,
+                        isSelected: false,
+                        onToggle: () =>
+                            widget.controller.toggleTaskCompleted(task),
+                        onTap: () => widget.onOpenTask(task.id),
+                      );
+                    },
+                  ),
+          ),
+        ],
       ],
     );
   }
