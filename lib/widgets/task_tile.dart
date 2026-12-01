@@ -15,8 +15,6 @@ class TaskTile extends StatelessWidget {
   final bool isCheckedForBatch;
   final VoidCallback onToggle;
   final VoidCallback onTap;
-  final VoidCallback? onEdit;
-  final VoidCallback? onDelete;
 
   const TaskTile({
     super.key,
@@ -30,8 +28,6 @@ class TaskTile extends StatelessWidget {
     this.isCheckedForBatch = false,
     required this.onToggle,
     required this.onTap,
-    this.onEdit,
-    this.onDelete,
   });
 
   String _formatDueDate(DateTime utcDate) {
@@ -262,30 +258,6 @@ class TaskTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (!isMultiSelectMode) ...[
-                  if (onEdit != null)
-                    IconButton(
-                      tooltip: '编辑任务',
-                      visualDensity: VisualDensity.compact,
-                      icon: Icon(
-                        Icons.edit_outlined,
-                        size: 18,
-                        color: cs.onSurface.withAlpha(150),
-                      ),
-                      onPressed: onEdit,
-                    ),
-                  if (onDelete != null)
-                    IconButton(
-                      tooltip: '一键删除',
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(
-                        Icons.delete_outline,
-                        size: 18,
-                        color: Colors.redAccent,
-                      ),
-                      onPressed: onDelete,
-                    ),
-                ],
               ],
             ),
           ),

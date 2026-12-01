@@ -597,18 +597,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       isMultiSelectMode: _isMultiSelectMode,
                       isCheckedForBatch: _batchSelectedIds.contains(task.id),
                       onToggle: () => ctrl.toggleTaskCompleted(task),
-                      onEdit: () => openTaskEditor(task.id),
-                      onDelete: () async {
-                        await ctrl.deleteTask(task);
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('已删除「${task.title}」'),
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
-                        }
-                      },
                       onTap: () {
                         if (_isMultiSelectMode) {
                           setState(() {
@@ -665,12 +653,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   icon: const Icon(Icons.delete_sweep, size: 18, color: Colors.redAccent),
                   label: const Text('一键清空', style: TextStyle(color: Colors.redAccent)),
                 ),
-              IconButton(
-                tooltip: _isMultiSelectMode ? '退出批量编辑' : '批量编辑 / 一键删除',
-                icon: Icon(
-                  _isMultiSelectMode ? Icons.close : Icons.checklist_rtl,
-                ),
+              TextButton.icon(
                 onPressed: _toggleMultiSelectMode,
+                icon: Icon(
+                  _isMultiSelectMode ? Icons.check : Icons.edit_outlined,
+                  size: 18,
+                ),
+                label: Text(_isMultiSelectMode ? '完成' : '编辑'),
               ),
               IconButton(
                 tooltip: '搜索任务',
