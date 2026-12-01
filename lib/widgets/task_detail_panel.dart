@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:open_filex/open_filex.dart';
 
@@ -32,6 +34,8 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
   late TextEditingController _notesCtrl;
   final _subtaskCtrl = TextEditingController();
   Timer? _saveDebounce;
+  bool _isDraggingFile = false;
+  bool _isPastingImage = false;
 
   @override
   void initState() {
@@ -117,6 +121,31 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
           duration: const Duration(seconds: 2),
         ),
       );
+    }
+  }
+
+  Future<void> _pasteScreenshot({bool silentIfNoImage = false}) async {
+    if (!Platform.isWindows || _isPastingImage) return;
+    setState(() => _isPastingImage = true);
+    final ok = await widget.controller
+        .pasteClipboardImageAttachment(widget.task.id);
+    if (mounted) {
+      setState(() => _isPastingImage = false);
+      if (ok) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('已从剪贴板粘贴截图为图片附件'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      } else if (!silentIfNoImage) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('剪贴板里当前没有图片（先截图后再点粘贴或按 Ctrl+V）'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
     }
   }
 
@@ -437,27 +466,46 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
         const SizedBox(height: 20),
 
         // Attachments section
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 4,
+          runSpacing: 4,
           children: [
-            const Icon(Icons.attach_file, size: 18),
-            const SizedBox(width: 6),
-            Text(
-              '图片与文件附件（${attachments.length}）',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleSmall
-                  ?.copyWith(fontWeight: FontWeight.w600),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.attach_file, size: 18),
+                const SizedBox(width: 6),
+                Text(
+                  '图片与文件附件（${attachments.length}）',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ],
             ),
-            const Spacer(),
-            TextButton.icon(
-              onPressed: () => _addAttachments(imagesOnly: true),
-              icon: const Icon(Icons.image_outlined, size: 18),
-              label: const Text('传图片'),
-            ),
-            TextButton.icon(
-              onPressed: () => _addAttachments(imagesOnly: false),
-              icon: const Icon(Icons.upload_file_outlined, size: 18),
-              label: const Text('传文件'),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (Platform.isWindows)
+                  TextButton.icon(
+                    onPressed: _isPastingImage ? null : () => _pasteScreenshot(),
+                    icon: const Icon(Icons.content_paste_outlined, size: 17),
+                    label: const Text('粘贴截图'),
+                  ),
+                TextButton.icon(
+                  onPressed: () => _addAttachments(imagesOnly: true),
+                  icon: const Icon(Icons.image_outlined, size: 17),
+                  label: const Text('传图片'),
+                ),
+                TextButton.icon(
+                  onPressed: () => _addAttachments(imagesOnly: false),
+                  icon: const Icon(Icons.upload_file_outlined, size: 17),
+                  label: const Text('传文件'),
+                ),
+              ],
             ),
           ],
         ),
@@ -468,11 +516,17 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: cs.outlineVariant),
+              border: Border.all(
+                color: _isDraggingFile ? cs.primary : cs.outlineVariant,
+                width: _isDraggingFile ? 2 : 1,
+              ),
+              color: _isDraggingFile ? cs.primary.withAlpha(20) : null,
             ),
             child: Center(
               child: Text(
-                '暂无附件，点击上方「传图片」或「传文件」上传（支持双端同步）',
+                Platform.isWindows
+                    ? '暂无附件：可将文件直接拖到这里，或截图后按 Ctrl+V 粘贴'
+                    : '暂无附件，点击上方「传图片」或「传文件」上传（支持双端同步）',
                 style: TextStyle(
                   fontSize: 12,
                   color: cs.onSurface.withAlpha(140),
@@ -566,10 +620,81 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
       ],
     );
 
+    Widget wrappedBody = body;
+    if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
+      wrappedBody = CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.keyV, control: true): () {
+            _pasteScreenshot(silentIfNoImage: true);
+          },
+        },
+        child: DropTarget(
+          onDragEntered: (_) => setState(() => _isDraggingFile = true),
+          onDragExited: (_) => setState(() => _isDraggingFile = false),
+          onDragDone: (detail) async {
+            setState(() => _isDraggingFile = false);
+            final paths = detail.files
+                .map((f) => f.path)
+                .where((p) => p.isNotEmpty)
+                .toList();
+            if (paths.isEmpty) return;
+            final count = await widget.controller
+                .addAttachmentsFromPaths(widget.task.id, paths);
+            if (count > 0 && mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('已拖入并添加 $count 个附件'),
+                  duration: const Duration(seconds: 2),
+                ),
+              );
+            }
+          },
+          child: Stack(
+            children: [
+              body,
+              if (_isDraggingFile)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Container(
+                      margin: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: cs.primary.withAlpha(28),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: cs.primary, width: 2),
+                      ),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.file_upload_outlined,
+                              size: 44,
+                              color: cs.primary,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              '松开鼠标，将文件/图片添加到当前任务',
+                              style: TextStyle(
+                                color: cs.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
     if (widget.isFullScreen) {
       return Scaffold(
         appBar: AppBar(title: const Text('任务详情')),
-        body: body,
+        body: wrappedBody,
       );
     }
 
@@ -577,7 +702,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
       decoration: BoxDecoration(
         border: Border(left: BorderSide(color: cs.outlineVariant)),
       ),
-      child: body,
+      child: wrappedBody,
     );
   }
 }

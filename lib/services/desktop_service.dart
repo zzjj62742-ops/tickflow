@@ -19,6 +19,7 @@ class DesktopService with WindowListener, TrayListener {
   bool _minimizeToTray = true;
   bool _trayReady = false;
   Future<void> Function()? _onSyncCallback;
+  VoidCallback? _onWindowShownCallback;
 
   bool get autoStart => _autoStart;
   bool get minimizeToTray => _minimizeToTray;
@@ -48,9 +49,13 @@ class DesktopService with WindowListener, TrayListener {
     });
   }
 
-  Future<void> initTray({required Future<void> Function() onSync}) async {
+  Future<void> initTray({
+    required Future<void> Function() onSync,
+    VoidCallback? onWindowShown,
+  }) async {
     if (!Platform.isWindows || _trayReady) return;
     _onSyncCallback = onSync;
+    _onWindowShownCallback = onWindowShown;
 
     windowManager.addListener(this);
     trayManager.addListener(this);
@@ -129,6 +134,7 @@ class DesktopService with WindowListener, TrayListener {
     }
     await windowManager.show();
     await windowManager.focus();
+    _onWindowShownCallback?.call();
   }
 
   Future<void> exitApp() async {

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:intl/intl.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -77,6 +78,96 @@ class AttachmentService {
     }
 
     return created;
+  }
+
+  Future<List<AttachmentItem>> addFilesFromPaths({
+    required String taskId,
+    required List<String> paths,
+  }) async {
+    if (paths.isEmpty) return [];
+    final dir = await getAttachmentsDir();
+    final created = <AttachmentItem>[];
+
+    for (final srcPath in paths) {
+      final srcFile = File(srcPath);
+      if (!await srcFile.exists()) continue;
+
+      final originalName = p.basename(srcPath);
+      final id = _uuid.v4();
+      final ext = p.extension(originalName).toLowerCase();
+      final safeExt = ext.length <= 10 ? ext : '';
+      final remoteName = '$id$safeExt';
+      final destFile = File(p.join(dir.path, remoteName));
+      await srcFile.copy(destFile.path);
+
+      final size = await destFile.length();
+      final now = DateTime.now().toUtc();
+      created.add(
+        AttachmentItem(
+          id: id,
+          taskId: taskId,
+          fileName: originalName,
+          remoteName: remoteName,
+          fileSize: size,
+          isImage: AttachmentItem.detectIsImage(originalName),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+    }
+
+    return created;
+  }
+
+  Future<AttachmentItem?> pasteImageFromWindowsClipboard({
+    required String taskId,
+  }) async {
+    if (!Platform.isWindows) return null;
+    final dir = await getAttachmentsDir();
+    final id = _uuid.v4();
+    final remoteName = '$id.png';
+    final destPath = p.join(dir.path, remoteName);
+    final escapedPath = destPath.replaceAll("'", "''");
+
+    final psScript = '''
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+if ([System.Windows.Forms.Clipboard]::ContainsImage()) {
+  \$img = [System.Windows.Forms.Clipboard]::GetImage()
+  if (\$null -ne \$img) {
+    \$img.Save('$escapedPath', [System.Drawing.Imaging.ImageFormat]::Png)
+    \$img.Dispose()
+    Write-Output 'SAVED'
+  }
+}
+''';
+
+    try {
+      final res = await Process.run(
+        'powershell',
+        ['-NoProfile', '-Sta', '-WindowStyle', 'Hidden', '-Command', psScript],
+      );
+      if (res.exitCode != 0 || !res.stdout.toString().contains('SAVED')) {
+        return null;
+      }
+      final file = File(destPath);
+      if (!await file.exists()) return null;
+      final size = await file.length();
+      final now = DateTime.now().toUtc();
+      final stamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
+      return AttachmentItem(
+        id: id,
+        taskId: taskId,
+        fileName: '截图_$stamp.png',
+        remoteName: remoteName,
+        fileSize: size,
+        isImage: true,
+        createdAt: now,
+        updatedAt: now,
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> saveDownloadedBytes(String remoteName, Uint8List bytes) async {

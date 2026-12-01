@@ -5,6 +5,7 @@ import '../services/desktop_service.dart';
 import '../services/reminder_service.dart';
 import '../state/app_controller.dart';
 import '../widgets/add_task_dialog.dart';
+import '../widgets/calendar_view.dart';
 import '../widgets/sync_settings_dialog.dart';
 import '../widgets/task_detail_panel.dart';
 import '../widgets/task_tile.dart';
@@ -18,7 +19,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _quickAddCtrl = TextEditingController();
   final _searchCtrl = TextEditingController();
   bool _showSearch = false;
@@ -38,7 +39,11 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    DesktopService.instance.initTray(onSync: _triggerSync);
+    WidgetsBinding.instance.addObserver(this);
+    DesktopService.instance.initTray(
+      onSync: _triggerSync,
+      onWindowShown: () => widget.controller.syncIfDue(),
+    );
     ReminderService.instance.startForegroundWatcher(
       getTasks: () => widget.controller.allTasks,
       onReminderTriggered: (task) {
@@ -90,7 +95,15 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      widget.controller.syncIfDue();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _quickAddCtrl.dispose();
     _searchCtrl.dispose();
     super.dispose();
@@ -337,6 +350,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     onTap: () => ctrl.selectSmartFilter(SmartFilter.next7Days),
                   ),
                   navItem(
+                    icon: Icons.calendar_month_outlined,
+                    iconColor: Colors.purple,
+                    label: '月历视图',
+                    count: 0,
+                    selected: ctrl.activeSmartFilter == SmartFilter.calendar,
+                    onTap: () => ctrl.selectSmartFilter(SmartFilter.calendar),
+                  ),
+                  navItem(
                     icon: Icons.inbox_outlined,
                     iconColor: Colors.teal,
                     label: '所有任务',
@@ -493,6 +514,8 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     final inTrash = ctrl.activeSmartFilter == SmartFilter.trash;
+    final inCalendar = ctrl.activeSmartFilter == SmartFilter.calendar &&
+        ctrl.searchQuery.trim().isEmpty;
 
     return Column(
       children: [
@@ -532,14 +555,15 @@ class _HomeScreenState extends State<HomeScreen> {
                       style: TextStyle(color: Colors.redAccent),
                     ),
                   ),
-                TextButton.icon(
-                  onPressed: _toggleMultiSelectMode,
-                  icon: Icon(
-                    _isMultiSelectMode ? Icons.check : Icons.edit_outlined,
-                    size: 17,
+                if (!inCalendar)
+                  TextButton.icon(
+                    onPressed: _toggleMultiSelectMode,
+                    icon: Icon(
+                      _isMultiSelectMode ? Icons.check : Icons.edit_outlined,
+                      size: 17,
+                    ),
+                    label: Text(_isMultiSelectMode ? '完成' : '编辑'),
                   ),
-                  label: Text(_isMultiSelectMode ? '完成' : '编辑'),
-                ),
                 IconButton(
                   tooltip: '搜索任务',
                   icon: const Icon(Icons.search, size: 20),
@@ -564,7 +588,41 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ),
-        if (_isMultiSelectMode)
+        if (_showSearch)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: TextField(
+              controller: _searchCtrl,
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: '搜索任务标题或备注…',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () {
+                    _searchCtrl.clear();
+                    ctrl.setSearchQuery('');
+                    setState(() => _showSearch = false);
+                  },
+                ),
+                isDense: true,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onChanged: ctrl.setSearchQuery,
+            ),
+          ),
+        if (inCalendar)
+          Expanded(
+            child: CalendarView(
+              controller: ctrl,
+              isWide: isWide,
+              onOpenTask: openTaskEditor,
+            ),
+          )
+        else ...[
+          if (_isMultiSelectMode)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             color: cs.primaryContainer.withAlpha(140),
@@ -614,31 +672,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   label: Text(inTrash ? '彻底删除' : '一键删除'),
                 ),
               ],
-            ),
-          ),
-        if (_showSearch)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: TextField(
-              controller: _searchCtrl,
-              autofocus: true,
-              decoration: InputDecoration(
-                hintText: '搜索任务标题或备注…',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () {
-                    _searchCtrl.clear();
-                    ctrl.setSearchQuery('');
-                    setState(() => _showSearch = false);
-                  },
-                ),
-                isDense: true,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              onChanged: ctrl.setSearchQuery,
             ),
           ),
 
@@ -772,6 +805,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   },
                 ),
         ),
+        ],
       ],
     );
   }

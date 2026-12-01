@@ -93,6 +93,39 @@ class ReminderService {
     }
   }
 
+  Future<void> showWindowsToast(String title, String body) async {
+    if (!Platform.isWindows) return;
+    String xmlEscape(String s) => s
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&apos;');
+
+    final safeTitle = xmlEscape(title.trim().isEmpty ? '轻滴清单提醒' : title.trim());
+    final safeBody =
+        xmlEscape(body.trim().isEmpty ? '您有一条待办任务到期提醒' : body.trim());
+
+    final psScript = '''
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+\$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+\$xml.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$safeTitle</text><text>$safeBody</text></binding></visual><audio src='ms-winsoundevent:Notification.Reminder'/></toast>")
+\$toast = New-Object Windows.UI.Notifications.ToastNotification \$xml
+\$notifier = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe')
+\$notifier.Show(\$toast)
+''';
+
+    try {
+      await Process.run(
+        'powershell',
+        ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', psScript],
+      );
+    } catch (_) {
+      // Ignore if Windows toast service is unavailable
+    }
+  }
+
   void startForegroundWatcher({
     required List<TaskItem> Function() getTasks,
     required void Function(TaskItem task) onReminderTriggered,
@@ -111,6 +144,9 @@ class ReminderService {
             diff.inMinutes <= 2 &&
             !_firedKeys.contains(key)) {
           _firedKeys.add(key);
+          if (Platform.isWindows) {
+            unawaited(showWindowsToast('任务提醒：${task.title}', task.notes));
+          }
           onReminderTriggered(task);
         }
       }

@@ -13,7 +13,7 @@ import '../services/reminder_service.dart';
 import '../services/settings_service.dart';
 import '../services/sync_service.dart';
 
-enum SmartFilter { all, today, next7Days, completed, trash }
+enum SmartFilter { all, today, next7Days, calendar, completed, trash }
 
 class AppController extends ChangeNotifier {
   final _uuid = const Uuid();
@@ -33,6 +33,8 @@ class AppController extends ChangeNotifier {
   bool _isSyncing = false;
   String? _syncStatusMessage;
   Timer? _autoSyncDebounce;
+  Timer? _periodicSyncTimer;
+  DateTime? _lastSilentPullAt;
 
   bool _isLoading = true;
 
@@ -67,6 +69,8 @@ class AppController extends ChangeNotifier {
           return '今天';
         case SmartFilter.next7Days:
           return '最近7天';
+        case SmartFilter.calendar:
+          return '月历视图';
         case SmartFilter.completed:
           return '已完成';
         case SmartFilter.trash:
@@ -147,6 +151,9 @@ class AppController extends ChangeNotifier {
             return !t.dueDate!.toLocal().isAfter(endOf7Days);
           });
           break;
+        case SmartFilter.calendar:
+          items = items.where((t) => !t.isTrashed && t.dueDate != null);
+          break;
         case SmartFilter.completed:
           items = items.where((t) => t.isCompleted && !t.isTrashed);
           break;
@@ -191,9 +198,30 @@ class AppController extends ChangeNotifier {
     _isLoading = false;
     notifyListeners();
 
+    _startPeriodicSync();
     if (_webDavConfig.isConfigured && _webDavConfig.autoSync) {
       unawaited(syncNow(silent: true));
     }
+  }
+
+  void _startPeriodicSync() {
+    _periodicSyncTimer?.cancel();
+    _periodicSyncTimer = Timer.periodic(const Duration(minutes: 3), (_) {
+      syncIfDue(minInterval: const Duration(minutes: 2));
+    });
+  }
+
+  void syncIfDue({Duration minInterval = const Duration(seconds: 15)}) {
+    if (!_webDavConfig.isConfigured || !_webDavConfig.autoSync || _isSyncing) {
+      return;
+    }
+    final now = DateTime.now();
+    if (_lastSilentPullAt != null &&
+        now.difference(_lastSilentPullAt!) < minInterval) {
+      return;
+    }
+    _lastSilentPullAt = now;
+    unawaited(syncNow(silent: true));
   }
 
   Future<void> _reloadFromDb() async {
@@ -503,6 +531,33 @@ class AppController extends ChangeNotifier {
     return picked.length;
   }
 
+  Future<int> addAttachmentsFromPaths(String taskId, List<String> paths) async {
+    final added = await AttachmentService.instance.addFilesFromPaths(
+      taskId: taskId,
+      paths: paths,
+    );
+    if (added.isEmpty) return 0;
+    for (final att in added) {
+      await _db.upsertAttachment(att);
+    }
+    await _reloadFromDb();
+    notifyListeners();
+    _scheduleAutoSync();
+    return added.length;
+  }
+
+  Future<bool> pasteClipboardImageAttachment(String taskId) async {
+    final att = await AttachmentService.instance.pasteImageFromWindowsClipboard(
+      taskId: taskId,
+    );
+    if (att == null) return false;
+    await _db.upsertAttachment(att);
+    await _reloadFromDb();
+    notifyListeners();
+    _scheduleAutoSync();
+    return true;
+  }
+
   Future<void> deleteAttachment(AttachmentItem att) async {
     await _db.upsertAttachment(
       att.copyWith(isDeleted: true, updatedAt: DateTime.now().toUtc()),
@@ -557,6 +612,7 @@ class AppController extends ChangeNotifier {
   @override
   void dispose() {
     _autoSyncDebounce?.cancel();
+    _periodicSyncTimer?.cancel();
     ReminderService.instance.dispose();
     super.dispose();
   }
