@@ -19,16 +19,22 @@ class ReminderService {
 
   Future<void> init() async {
     if (_initialized) return;
-    tz_data.initializeTimeZones();
+    try {
+      tz_data.initializeTimeZones();
+    } catch (_) {}
 
     if (Platform.isAndroid) {
-      const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
-      const initSettings = InitializationSettings(android: androidInit);
-      await _plugin.initialize(initSettings);
+      try {
+        const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+        const initSettings = InitializationSettings(android: androidInit);
+        await _plugin.initialize(initSettings);
 
-      final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
-      await androidPlugin?.requestNotificationsPermission();
+        final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+        await androidPlugin?.requestNotificationsPermission();
+      } catch (_) {
+        // Never crash app startup if notification init fails on an Android OEM ROM
+      }
     }
 
     _initialized = true;

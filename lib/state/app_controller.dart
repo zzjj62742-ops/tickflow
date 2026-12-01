@@ -172,9 +172,13 @@ class AppController extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    await ReminderService.instance.init();
-    _webDavConfig = await SettingsService.instance.loadWebDavConfig();
-    await _reloadFromDb();
+    try {
+      await ReminderService.instance.init();
+    } catch (_) {}
+    try {
+      _webDavConfig = await SettingsService.instance.loadWebDavConfig();
+      await _reloadFromDb();
+    } catch (_) {}
 
     _isLoading = false;
     notifyListeners();
@@ -227,6 +231,21 @@ class AppController extends ChangeNotifier {
       updatedAt: DateTime.now().toUtc(),
     );
     await _db.upsertList(list);
+    await _reloadFromDb();
+    notifyListeners();
+    _scheduleAutoSync();
+  }
+
+  Future<void> updateList(TaskList list, String name, int colorValue) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    await _db.upsertList(
+      list.copyWith(
+        name: trimmed,
+        colorValue: colorValue,
+        updatedAt: DateTime.now().toUtc(),
+      ),
+    );
     await _reloadFromDb();
     notifyListeners();
     _scheduleAutoSync();
@@ -371,6 +390,35 @@ class AppController extends ChangeNotifier {
     await _reloadFromDb();
     notifyListeners();
     _scheduleAutoSync();
+  }
+
+  Future<void> deleteTasksBatch(List<TaskItem> tasksToDelete) async {
+    if (tasksToDelete.isEmpty) return;
+    final now = DateTime.now().toUtc();
+    for (final task in tasksToDelete) {
+      await _db.upsertTask(task.copyWith(isDeleted: true, updatedAt: now));
+      await ReminderService.instance.cancelForTask(task.id);
+      for (final sub in subtasksForTask(task.id)) {
+        await _db.upsertSubtask(sub.copyWith(isDeleted: true, updatedAt: now));
+      }
+      for (final att in attachmentsForTask(task.id)) {
+        await _db
+            .upsertAttachment(att.copyWith(isDeleted: true, updatedAt: now));
+        await AttachmentService.instance.deleteLocalFile(att.remoteName);
+      }
+      if (_selectedTaskId == task.id) {
+        _selectedTaskId = null;
+      }
+    }
+    await _reloadFromDb();
+    notifyListeners();
+    _scheduleAutoSync();
+  }
+
+  Future<int> clearCompletedTasks() async {
+    final completed = _tasks.where((t) => t.isCompleted).toList();
+    await deleteTasksBatch(completed);
+    return completed.length;
   }
 
   // ---------- Subtasks ----------

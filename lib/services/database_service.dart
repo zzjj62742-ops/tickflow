@@ -24,7 +24,9 @@ class DatabaseService {
   }
 
   Future<Database> _initDatabase() async {
-    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    final isDesktop =
+        Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+    if (isDesktop) {
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
     }
@@ -36,104 +38,103 @@ class DatabaseService {
     }
     final dbPath = p.join(dbDir.path, 'tickflow.db');
 
-    return databaseFactory.openDatabase(
-      dbPath,
-      options: OpenDatabaseOptions(
-        version: 1,
-        onCreate: (db, version) async {
-          await db.execute('''
-            CREATE TABLE task_lists (
-              id TEXT PRIMARY KEY,
-              name TEXT NOT NULL,
-              color_value INTEGER NOT NULL,
-              sort_order INTEGER NOT NULL DEFAULT 0,
-              updated_at INTEGER NOT NULL,
-              is_deleted INTEGER NOT NULL DEFAULT 0
-            )
-          ''');
+    Future<void> onCreate(Database db, int version) async {
+      await db.execute('''
+        CREATE TABLE task_lists (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          color_value INTEGER NOT NULL,
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          updated_at INTEGER NOT NULL,
+          is_deleted INTEGER NOT NULL DEFAULT 0
+        )
+      ''');
 
-          await db.execute('''
-            CREATE TABLE tasks (
-              id TEXT PRIMARY KEY,
-              list_id TEXT NOT NULL,
-              title TEXT NOT NULL,
-              notes TEXT NOT NULL DEFAULT '',
-              priority INTEGER NOT NULL DEFAULT 0,
-              due_date INTEGER,
-              reminder_at INTEGER,
-              repeat_rule TEXT NOT NULL DEFAULT 'none',
-              is_completed INTEGER NOT NULL DEFAULT 0,
-              completed_at INTEGER,
-              created_at INTEGER NOT NULL,
-              updated_at INTEGER NOT NULL,
-              is_deleted INTEGER NOT NULL DEFAULT 0
-            )
-          ''');
+      await db.execute('''
+        CREATE TABLE tasks (
+          id TEXT PRIMARY KEY,
+          list_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          notes TEXT NOT NULL DEFAULT '',
+          priority INTEGER NOT NULL DEFAULT 0,
+          due_date INTEGER,
+          reminder_at INTEGER,
+          repeat_rule TEXT NOT NULL DEFAULT 'none',
+          is_completed INTEGER NOT NULL DEFAULT 0,
+          completed_at INTEGER,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          is_deleted INTEGER NOT NULL DEFAULT 0
+        )
+      ''');
 
-          await db.execute('''
-            CREATE TABLE subtasks (
-              id TEXT PRIMARY KEY,
-              task_id TEXT NOT NULL,
-              title TEXT NOT NULL,
-              is_completed INTEGER NOT NULL DEFAULT 0,
-              sort_order INTEGER NOT NULL DEFAULT 0,
-              updated_at INTEGER NOT NULL,
-              is_deleted INTEGER NOT NULL DEFAULT 0
-            )
-          ''');
+      await db.execute('''
+        CREATE TABLE subtasks (
+          id TEXT PRIMARY KEY,
+          task_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          is_completed INTEGER NOT NULL DEFAULT 0,
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          updated_at INTEGER NOT NULL,
+          is_deleted INTEGER NOT NULL DEFAULT 0
+        )
+      ''');
 
-          await db.execute('''
-            CREATE TABLE attachments (
-              id TEXT PRIMARY KEY,
-              task_id TEXT NOT NULL,
-              file_name TEXT NOT NULL,
-              remote_name TEXT NOT NULL,
-              file_size INTEGER NOT NULL DEFAULT 0,
-              is_image INTEGER NOT NULL DEFAULT 0,
-              created_at INTEGER NOT NULL,
-              updated_at INTEGER NOT NULL,
-              is_deleted INTEGER NOT NULL DEFAULT 0
-            )
-          ''');
+      await db.execute('''
+        CREATE TABLE attachments (
+          id TEXT PRIMARY KEY,
+          task_id TEXT NOT NULL,
+          file_name TEXT NOT NULL,
+          remote_name TEXT NOT NULL,
+          file_size INTEGER NOT NULL DEFAULT 0,
+          is_image INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          is_deleted INTEGER NOT NULL DEFAULT 0
+        )
+      ''');
 
-          await db.execute(
-            'CREATE INDEX idx_tasks_list_id ON tasks(list_id)',
-          );
-          await db.execute(
-            'CREATE INDEX idx_subtasks_task_id ON subtasks(task_id)',
-          );
-          await db.execute(
-            'CREATE INDEX idx_attachments_task_id ON attachments(task_id)',
-          );
+      await db.execute('CREATE INDEX idx_tasks_list_id ON tasks(list_id)');
+      await db.execute('CREATE INDEX idx_subtasks_task_id ON subtasks(task_id)');
+      await db.execute(
+        'CREATE INDEX idx_attachments_task_id ON attachments(task_id)',
+      );
 
-          final now = DateTime.now().toUtc().millisecondsSinceEpoch;
-          await db.insert('task_lists', {
-            'id': TaskList.inboxId,
-            'name': '收集箱',
-            'color_value': 0xFF4772FA,
-            'sort_order': 0,
-            'updated_at': now,
-            'is_deleted': 0,
-          });
-          await db.insert('task_lists', {
-            'id': 'work',
-            'name': '工作',
-            'color_value': 0xFFFF8F00,
-            'sort_order': 1,
-            'updated_at': now,
-            'is_deleted': 0,
-          });
-          await db.insert('task_lists', {
-            'id': 'life',
-            'name': '生活',
-            'color_value': 0xFF26A69A,
-            'sort_order': 2,
-            'updated_at': now,
-            'is_deleted': 0,
-          });
-        },
-      ),
-    );
+      final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+      await db.insert('task_lists', {
+        'id': TaskList.inboxId,
+        'name': '收集箱',
+        'color_value': 0xFF4772FA,
+        'sort_order': 0,
+        'updated_at': now,
+        'is_deleted': 0,
+      });
+      await db.insert('task_lists', {
+        'id': 'work',
+        'name': '工作',
+        'color_value': 0xFFFF8F00,
+        'sort_order': 1,
+        'updated_at': now,
+        'is_deleted': 0,
+      });
+      await db.insert('task_lists', {
+        'id': 'life',
+        'name': '生活',
+        'color_value': 0xFF26A69A,
+        'sort_order': 2,
+        'updated_at': now,
+        'is_deleted': 0,
+      });
+    }
+
+    if (isDesktop) {
+      return databaseFactory.openDatabase(
+        dbPath,
+        options: OpenDatabaseOptions(version: 1, onCreate: onCreate),
+      );
+    }
+
+    return openDatabase(dbPath, version: 1, onCreate: onCreate);
   }
 
   // ---------- Task Lists ----------

@@ -22,6 +22,8 @@ class _HomeScreenState extends State<HomeScreen> {
   final _quickAddCtrl = TextEditingController();
   final _searchCtrl = TextEditingController();
   bool _showSearch = false;
+  bool _isMultiSelectMode = false;
+  final Set<String> _batchSelectedIds = {};
 
   static const _listPalette = [
     0xFF4772FA,
@@ -94,15 +96,15 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  Future<void> _showAddListDialog() async {
-    final nameCtrl = TextEditingController();
-    var selectedColor = _listPalette.first;
+  Future<void> _showListDialog({TaskList? editing}) async {
+    final nameCtrl = TextEditingController(text: editing?.name ?? '');
+    var selectedColor = editing?.colorValue ?? _listPalette.first;
 
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) => AlertDialog(
-          title: const Text('新建清单'),
+          title: Text(editing == null ? '新建清单' : '编辑清单'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -142,16 +144,50 @@ class _HomeScreenState extends State<HomeScreen> {
             FilledButton(
               onPressed: () async {
                 if (nameCtrl.text.trim().isEmpty) return;
-                await widget.controller.addList(nameCtrl.text, selectedColor);
+                if (editing == null) {
+                  await widget.controller.addList(nameCtrl.text, selectedColor);
+                } else {
+                  await widget.controller
+                      .updateList(editing, nameCtrl.text, selectedColor);
+                }
                 if (ctx.mounted) Navigator.of(ctx).pop();
               },
-              child: const Text('创建'),
+              child: Text(editing == null ? '创建' : '保存'),
             ),
           ],
         ),
       ),
     );
     nameCtrl.dispose();
+  }
+
+  void _toggleMultiSelectMode() {
+    setState(() {
+      _isMultiSelectMode = !_isMultiSelectMode;
+      _batchSelectedIds.clear();
+    });
+  }
+
+  Future<void> _deleteSelectedBatch() async {
+    if (_batchSelectedIds.isEmpty) return;
+    final targets = widget.controller.visibleTasks
+        .where((t) => _batchSelectedIds.contains(t.id))
+        .toList();
+    if (targets.isEmpty) return;
+
+    await widget.controller.deleteTasksBatch(targets);
+    setState(() {
+      _batchSelectedIds.clear();
+      _isMultiSelectMode = false;
+    });
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('已一键删除 ${targets.length} 条任务'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   Future<void> _openSyncSettings() async {
@@ -303,7 +339,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         IconButton(
                           tooltip: '新建清单',
                           icon: const Icon(Icons.add, size: 18),
-                          onPressed: _showAddListDialog,
+                          onPressed: () => _showListDialog(),
                         ),
                       ],
                     ),
@@ -330,7 +366,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                     ),
                                   ),
                                 IconButton(
+                                  tooltip: '编辑清单',
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.edit_outlined, size: 14),
+                                  onPressed: () => _showListDialog(editing: list),
+                                ),
+                                IconButton(
                                   tooltip: '删除清单',
+                                  visualDensity: VisualDensity.compact,
                                   icon: const Icon(Icons.close, size: 14),
                                   onPressed: () => ctrl.deleteList(list.id),
                                 ),
@@ -379,8 +422,75 @@ class _HomeScreenState extends State<HomeScreen> {
     final tasks = ctrl.visibleTasks;
     final cs = Theme.of(context).colorScheme;
 
+    void openTaskEditor(String taskId) {
+      ctrl.selectTask(taskId);
+      if (!isWide) {
+        final target = ctrl.allTasks.firstWhere((t) => t.id == taskId);
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => AnimatedBuilder(
+              animation: ctrl,
+              builder: (_, __) {
+                final latest = ctrl.allTasks.firstWhere(
+                  (t) => t.id == taskId,
+                  orElse: () => target,
+                );
+                return TaskDetailPanel(
+                  controller: ctrl,
+                  task: latest,
+                  isFullScreen: true,
+                );
+              },
+            ),
+          ),
+        );
+      }
+    }
+
     return Column(
       children: [
+        if (_isMultiSelectMode)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            color: cs.primaryContainer.withAlpha(140),
+            child: Row(
+              children: [
+                Text(
+                  '已选 ${_batchSelectedIds.length} 项',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () {
+                    setState(() {
+                      if (_batchSelectedIds.length == tasks.length) {
+                        _batchSelectedIds.clear();
+                      } else {
+                        _batchSelectedIds
+                          ..clear()
+                          ..addAll(tasks.map((t) => t.id));
+                      }
+                    });
+                  },
+                  child: Text(
+                    _batchSelectedIds.length == tasks.length && tasks.isNotEmpty
+                        ? '取消全选'
+                        : '全选',
+                  ),
+                ),
+                const SizedBox(width: 4),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.redAccent,
+                  ),
+                  onPressed:
+                      _batchSelectedIds.isEmpty ? null : _deleteSelectedBatch,
+                  icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                  label: const Text('一键删除'),
+                ),
+              ],
+            ),
+          ),
         if (_showSearch)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
@@ -484,29 +594,33 @@ class _HomeScreenState extends State<HomeScreen> {
                           subtasks.where((s) => s.isCompleted).length,
                       attachmentCount: attachments.length,
                       isSelected: isWide && ctrl.selectedTaskId == task.id,
+                      isMultiSelectMode: _isMultiSelectMode,
+                      isCheckedForBatch: _batchSelectedIds.contains(task.id),
                       onToggle: () => ctrl.toggleTaskCompleted(task),
-                      onTap: () {
-                        ctrl.selectTask(task.id);
-                        if (!isWide) {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => AnimatedBuilder(
-                                animation: ctrl,
-                                builder: (_, __) {
-                                  final latest = ctrl.allTasks.firstWhere(
-                                    (t) => t.id == task.id,
-                                    orElse: () => task,
-                                  );
-                                  return TaskDetailPanel(
-                                    controller: ctrl,
-                                    task: latest,
-                                    isFullScreen: true,
-                                  );
-                                },
-                              ),
+                      onEdit: () => openTaskEditor(task.id),
+                      onDelete: () async {
+                        await ctrl.deleteTask(task);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('已删除「${task.title}」'),
+                              duration: const Duration(seconds: 2),
                             ),
                           );
                         }
+                      },
+                      onTap: () {
+                        if (_isMultiSelectMode) {
+                          setState(() {
+                            if (_batchSelectedIds.contains(task.id)) {
+                              _batchSelectedIds.remove(task.id);
+                            } else {
+                              _batchSelectedIds.add(task.id);
+                            }
+                          });
+                          return;
+                        }
+                        openTaskEditor(task.id);
                       },
                     );
                   },
@@ -537,6 +651,27 @@ class _HomeScreenState extends State<HomeScreen> {
           appBar: AppBar(
             title: Text(ctrl.currentSectionTitle),
             actions: [
+              if (ctrl.activeSmartFilter == SmartFilter.completed &&
+                  ctrl.visibleTasks.isNotEmpty)
+                TextButton.icon(
+                  onPressed: () async {
+                    final n = await ctrl.clearCompletedTasks();
+                    if (mounted && n > 0) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('已一键清空 $n 条已完成任务')),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.delete_sweep, size: 18, color: Colors.redAccent),
+                  label: const Text('一键清空', style: TextStyle(color: Colors.redAccent)),
+                ),
+              IconButton(
+                tooltip: _isMultiSelectMode ? '退出批量编辑' : '批量编辑 / 一键删除',
+                icon: Icon(
+                  _isMultiSelectMode ? Icons.close : Icons.checklist_rtl,
+                ),
+                onPressed: _toggleMultiSelectMode,
+              ),
               IconButton(
                 tooltip: '搜索任务',
                 icon: const Icon(Icons.search),

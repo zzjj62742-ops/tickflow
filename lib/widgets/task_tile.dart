@@ -11,8 +11,12 @@ class TaskTile extends StatelessWidget {
   final int completedSubtaskCount;
   final int attachmentCount;
   final bool isSelected;
+  final bool isMultiSelectMode;
+  final bool isCheckedForBatch;
   final VoidCallback onToggle;
   final VoidCallback onTap;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   const TaskTile({
     super.key,
@@ -22,8 +26,12 @@ class TaskTile extends StatelessWidget {
     required this.completedSubtaskCount,
     required this.attachmentCount,
     required this.isSelected,
+    this.isMultiSelectMode = false,
+    this.isCheckedForBatch = false,
     required this.onToggle,
     required this.onTap,
+    this.onEdit,
+    this.onDelete,
   });
 
   String _formatDueDate(DateTime utcDate) {
@@ -53,7 +61,7 @@ class TaskTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       child: Material(
-        color: isSelected
+        color: (isSelected || isCheckedForBatch)
             ? cs.primary.withAlpha(24)
             : theme.cardColor,
         borderRadius: BorderRadius.circular(10),
@@ -65,38 +73,48 @@ class TaskTile extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                GestureDetector(
-                  onTap: onToggle,
-                  behavior: HitTestBehavior.opaque,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 2, right: 12),
-                    child: Container(
-                      width: 20,
-                      height: 20,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: task.isCompleted
-                            ? task.priority.color
-                            : Colors.transparent,
-                        border: Border.all(
+                if (isMultiSelectMode)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Checkbox(
+                      value: isCheckedForBatch,
+                      onChanged: (_) => onTap(),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  )
+                else
+                  GestureDetector(
+                    onTap: onToggle,
+                    behavior: HitTestBehavior.opaque,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 2, right: 12),
+                      child: Container(
+                        width: 20,
+                        height: 20,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
                           color: task.isCompleted
                               ? task.priority.color
-                              : (task.priority == TaskPriority.none
-                                  ? cs.outline
-                                  : task.priority.color),
-                          width: 1.8,
+                              : Colors.transparent,
+                          border: Border.all(
+                            color: task.isCompleted
+                                ? task.priority.color
+                                : (task.priority == TaskPriority.none
+                                    ? cs.outline
+                                    : task.priority.color),
+                            width: 1.8,
+                          ),
                         ),
+                        child: task.isCompleted
+                            ? const Icon(
+                                Icons.check,
+                                size: 14,
+                                color: Colors.white,
+                              )
+                            : null,
                       ),
-                      child: task.isCompleted
-                          ? const Icon(
-                              Icons.check,
-                              size: 14,
-                              color: Colors.white,
-                            )
-                          : null,
                     ),
                   ),
-                ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -244,6 +262,30 @@ class TaskTile extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (!isMultiSelectMode) ...[
+                  if (onEdit != null)
+                    IconButton(
+                      tooltip: '编辑任务',
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(
+                        Icons.edit_outlined,
+                        size: 18,
+                        color: cs.onSurface.withAlpha(150),
+                      ),
+                      onPressed: onEdit,
+                    ),
+                  if (onDelete != null)
+                    IconButton(
+                      tooltip: '一键删除',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        size: 18,
+                        color: Colors.redAccent,
+                      ),
+                      onPressed: onDelete,
+                    ),
+                ],
               ],
             ),
           ),

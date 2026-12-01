@@ -31,12 +31,29 @@ jobs:
           flutter create --platforms=android --org com.tickflow --project-name tickflow .
           rm -f test/widget_test.dart
 
-      - name: Configure Android permissions & desugaring
+      - name: Configure Android permissions, icons & desugaring
         run: |
+          python3 -m pip install --quiet pillow
           python3 - << 'EOF'
           from pathlib import Path
+          from PIL import Image
 
-          # 1. Patch AndroidManifest.xml
+          # 1. Replace Android launcher icons with assets/app_icon.png
+          src_icon = Image.open("assets/app_icon.png").convert("RGBA")
+          mipmap_sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          for folder, size in mipmap_sizes.items():
+              out_dir = Path(f"android/app/src/main/res/{folder}")
+              out_dir.mkdir(parents=True, exist_ok=True)
+              resized = src_icon.resize((size, size), Image.Resampling.LANCZOS)
+              resized.save(out_dir / "ic_launcher.png")
+
+          # 2. Patch AndroidManifest.xml
           manifest_path = Path("android/app/src/main/AndroidManifest.xml")
           manifest = manifest_path.read_text(encoding="utf-8")
           perms = [
@@ -54,7 +71,7 @@ jobs:
           manifest = manifest.replace('android:label="tickflow"', 'android:label="轻滴清单"')
           manifest_path.write_text(manifest, encoding="utf-8")
 
-          # 2. Patch android/app/build.gradle for coreLibraryDesugaring
+          # 3. Patch android/app/build.gradle for coreLibraryDesugaring & disable R8 shrinking crashes
           gradle_path = Path("android/app/build.gradle")
           gradle = gradle_path.read_text(encoding="utf-8")
           if "coreLibraryDesugaringEnabled" not in gradle:
@@ -67,6 +84,12 @@ jobs:
               gradle = gradle.replace(
                   "defaultConfig {",
                   "defaultConfig {\n        multiDexEnabled true",
+                  1,
+              )
+          if "minifyEnabled" not in gradle:
+              gradle = gradle.replace(
+                  "release {",
+                  "release {\n            minifyEnabled false\n            shrinkResources false",
                   1,
               )
           if "desugar_jdk_libs" not in gradle:
