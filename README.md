@@ -10,20 +10,7 @@
 
 ---
 
-## 一、如何用 GitHub 云端免费自动打包（Windows + 安卓 APK）
-
-你不需要在自己电脑上安装 20GB 的 Flutter / Android SDK：
-
-1. 在 GitHub 上新建一个**私有仓库（Private）**，例如命名为 `tickflow`。
-2. 把本文件夹里的所有文件（**包含 `.github/workflows/build.yml`**）上传到仓库的 `main` 分支（可用网页上传或 GitHub Desktop）。
-3. 打开仓库顶部的 **Actions** 标签页，等待约 3~5 分钟自动编译完成。
-4. 点进最新的构建记录，在页面底部的 **Artifacts** 区域直接下载两个成品包：
-   - **`TickFlow-Windows-x64`**：解压后双击 `tickflow.exe` 即可运行。
-   - **`TickFlow-Android-APK`**：传到手机直接安装 `app-release.apk`。
-
----
-
-## 二、如何配置坚果云 WebDAV 实现双端同步
+## 如何配置坚果云 WebDAV 实现双端同步
 
 1. 电脑浏览器登录 [坚果云网页版](https://www.jianguoyun.com/)。
 2. 点击右上角账号 → **账户信息** → **安全选项** → **第三方应用管理** → 点击 **添加应用**（名称填 `TickFlow`），生成一串**应用密码**。
