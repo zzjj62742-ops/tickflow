@@ -365,6 +365,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     selected: ctrl.activeSmartFilter == SmartFilter.completed,
                     onTap: () => ctrl.selectSmartFilter(SmartFilter.completed),
                   ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    child: Divider(),
+                  ),
                   navItem(
                     icon: Icons.calendar_month_outlined,
                     iconColor: Colors.purple,
