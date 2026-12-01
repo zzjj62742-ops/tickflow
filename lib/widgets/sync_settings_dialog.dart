@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../services/desktop_service.dart';
 import '../services/settings_service.dart';
 import '../services/webdav_client.dart';
 import '../state/app_controller.dart';
@@ -20,6 +23,8 @@ class _SyncSettingsDialogState extends State<SyncSettingsDialog> {
   late final TextEditingController _userCtrl;
   late final TextEditingController _passCtrl;
   late bool _autoSync;
+  late bool _autoStart;
+  late bool _minimizeToTray;
   bool _obscurePassword = true;
   bool _testing = false;
   String? _statusText;
@@ -34,6 +39,8 @@ class _SyncSettingsDialogState extends State<SyncSettingsDialog> {
     _userCtrl = TextEditingController(text: cfg.username);
     _passCtrl = TextEditingController(text: cfg.password);
     _autoSync = cfg.autoSync;
+    _autoStart = DesktopService.instance.autoStart;
+    _minimizeToTray = DesktopService.instance.minimizeToTray;
   }
 
   @override
@@ -202,6 +209,36 @@ class _SyncSettingsDialogState extends State<SyncSettingsDialog> {
                 value: _autoSync,
                 onChanged: (v) => setState(() => _autoSync = v),
               ),
+              if (Platform.isWindows) ...[
+                const Divider(),
+                const Padding(
+                  padding: EdgeInsets.only(top: 4, bottom: 2),
+                  child: Text(
+                    'Windows 桌面设置',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('开机自动启动'),
+                  subtitle: const Text('登录 Windows 时自动启动轻滴清单'),
+                  value: _autoStart,
+                  onChanged: (v) async {
+                    setState(() => _autoStart = v);
+                    await DesktopService.instance.setAutoStart(v);
+                  },
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('关闭窗口时最小化到系统托盘'),
+                  subtitle: const Text('点右上角 × 不退出，右键托盘图标可彻底退出'),
+                  value: _minimizeToTray,
+                  onChanged: (v) async {
+                    setState(() => _minimizeToTray = v);
+                    await DesktopService.instance.setMinimizeToTray(v);
+                  },
+                ),
+              ],
               if (_statusText != null) ...[
                 const SizedBox(height: 6),
                 Text(

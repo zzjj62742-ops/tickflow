@@ -23,6 +23,8 @@ dependencies:
   flutter_local_notifications: ">=18.0.1 <19.0.0"
   timezone: ^0.10.0
   shared_preferences: ^2.3.3
+  window_manager: ^0.4.3
+  tray_manager: ^0.3.2
   intl: any
 
 dev_dependencies:
@@ -32,3 +34,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/app_icon.ico

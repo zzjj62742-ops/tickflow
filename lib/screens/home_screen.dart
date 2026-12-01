@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/task_list.dart';
+import '../services/desktop_service.dart';
 import '../services/reminder_service.dart';
 import '../state/app_controller.dart';
 import '../widgets/add_task_dialog.dart';
@@ -35,6 +36,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    DesktopService.instance.initTray(onSync: _triggerSync);
     ReminderService.instance.startForegroundWatcher(
       getTasks: () => widget.controller.allTasks,
       onReminderTriggered: (task) {

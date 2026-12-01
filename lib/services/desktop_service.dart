@@ -1,0 +1,184 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tray_manager/tray_manager.dart';
+import 'package:window_manager/window_manager.dart';
+
+class DesktopService with WindowListener, TrayListener {
+  DesktopService._();
+  static final DesktopService instance = DesktopService._();
+
+  static const _kAutoStart = 'desktop_auto_start';
+  static const _kMinimizeToTray = 'desktop_minimize_to_tray';
+  static const _runRegKey =
+      r'HKCU\Software\Microsoft\Windows\CurrentVersion\Run';
+  static const _runValueName = 'TickFlow';
+
+  bool _autoStart = true;
+  bool _minimizeToTray = true;
+  bool _trayReady = false;
+  Future<void> Function()? _onSyncCallback;
+
+  bool get autoStart => _autoStart;
+  bool get minimizeToTray => _minimizeToTray;
+
+  Future<void> initWindow() async {
+    if (!Platform.isWindows) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    _autoStart = prefs.getBool(_kAutoStart) ?? true;
+    _minimizeToTray = prefs.getBool(_kMinimizeToTray) ?? true;
+
+    await _applyAutoStartRegistry(_autoStart);
+
+    await windowManager.ensureInitialized();
+    const options = WindowOptions(
+      size: Size(1120, 740),
+      minimumSize: Size(680, 500),
+      center: true,
+      title: '轻滴清单',
+      titleBarStyle: TitleBarStyle.normal,
+    );
+
+    await windowManager.waitUntilReadyToShow(options, () async {
+      await windowManager.setPreventClose(_minimizeToTray);
+      await windowManager.show();
+      await windowManager.focus();
+    });
+  }
+
+  Future<void> initTray({required Future<void> Function() onSync}) async {
+    if (!Platform.isWindows || _trayReady) return;
+    _onSyncCallback = onSync;
+
+    windowManager.addListener(this);
+    trayManager.addListener(this);
+
+    try {
+      await trayManager.setIcon('assets/app_icon.ico');
+      await trayManager.setToolTip('轻滴清单');
+      await trayManager.setContextMenu(
+        Menu(
+          items: [
+            MenuItem(key: 'show', label: '打开轻滴清单'),
+            MenuItem(key: 'sync', label: '立即同步（坚果云）'),
+            MenuItem.separator(),
+            MenuItem(key: 'exit', label: '退出程序'),
+          ],
+        ),
+      );
+      _trayReady = true;
+    } catch (_) {
+      // Ignore tray init errors in headless environments
+    }
+  }
+
+  Future<void> setAutoStart(bool enabled) async {
+    _autoStart = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kAutoStart, enabled);
+    if (Platform.isWindows) {
+      await _applyAutoStartRegistry(enabled);
+    }
+  }
+
+  Future<void> setMinimizeToTray(bool enabled) async {
+    _minimizeToTray = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kMinimizeToTray, enabled);
+    if (Platform.isWindows) {
+      await windowManager.setPreventClose(enabled);
+    }
+  }
+
+  Future<void> _applyAutoStartRegistry(bool enabled) async {
+    if (!Platform.isWindows) return;
+    try {
+      if (enabled) {
+        final exePath = Platform.resolvedExecutable;
+        await Process.run('reg', [
+          'add',
+          _runRegKey,
+          '/v',
+          _runValueName,
+          '/t',
+          'REG_SZ',
+          '/d',
+          '"$exePath"',
+          '/f',
+        ]);
+      } else {
+        await Process.run('reg', [
+          'delete',
+          _runRegKey,
+          '/v',
+          _runValueName,
+          '/f',
+        ]);
+      }
+    } catch (_) {
+      // Ignore registry access failures
+    }
+  }
+
+  Future<void> showWindow() async {
+    if (!Platform.isWindows) return;
+    if (await windowManager.isMinimized()) {
+      await windowManager.restore();
+    }
+    await windowManager.show();
+    await windowManager.focus();
+  }
+
+  Future<void> exitApp() async {
+    if (!Platform.isWindows) return;
+    windowManager.removeListener(this);
+    trayManager.removeListener(this);
+    try {
+      await trayManager.destroy();
+    } catch (_) {}
+    await windowManager.setPreventClose(false);
+    await windowManager.destroy();
+  }
+
+  @override
+  void onWindowClose() async {
+    if (_minimizeToTray) {
+      await windowManager.hide();
+    } else {
+      await exitApp();
+    }
+  }
+
+  @override
+  void onTrayIconMouseDown() async {
+    if (await windowManager.isVisible()) {
+      await windowManager.hide();
+    } else {
+      await showWindow();
+    }
+  }
+
+  @override
+  void onTrayIconRightMouseDown() async {
+    await trayManager.popUpContextMenu();
+  }
+
+  @override
+  void onTrayMenuItemClick(MenuItem menuItem) async {
+    switch (menuItem.key) {
+      case 'show':
+        await showWindow();
+        break;
+      case 'sync':
+        if (_onSyncCallback != null) {
+          await _onSyncCallback!();
+        }
+        break;
+      case 'exit':
+        await exitApp();
+        break;
+    }
+  }
+}

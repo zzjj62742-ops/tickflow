@@ -117,6 +117,7 @@ jobs:
         run: |
           flutter create --platforms=windows --org com.tickflow --project-name tickflow .
           Remove-Item -Force -ErrorAction SilentlyContinue test\widget_test.dart
+          Copy-Item -Force assets\app_icon.ico windows\runner\resources\app_icon.ico
 
       - name: Install dependencies
         run: flutter pub get
