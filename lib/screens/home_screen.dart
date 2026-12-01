@@ -175,6 +175,7 @@ class _HomeScreenState extends State<HomeScreen> {
         .toList();
     if (targets.isEmpty) return;
 
+    final inTrash = widget.controller.activeSmartFilter == SmartFilter.trash;
     await widget.controller.deleteTasksBatch(targets);
     setState(() {
       _batchSelectedIds.clear();
@@ -183,7 +184,33 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('已一键删除 ${targets.length} 条任务'),
+          content: Text(
+            inTrash
+                ? '已彻底删除 ${targets.length} 条任务'
+                : '已将 ${targets.length} 条任务移入垃圾桶',
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  Future<void> _restoreSelectedBatch() async {
+    if (_batchSelectedIds.isEmpty) return;
+    final targets = widget.controller.visibleTasks
+        .where((t) => _batchSelectedIds.contains(t.id))
+        .toList();
+    if (targets.isEmpty) return;
+
+    await widget.controller.restoreTasksBatch(targets);
+    setState(() {
+      _batchSelectedIds.clear();
+      _isMultiSelectMode = false;
+    });
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('已从垃圾桶恢复 ${targets.length} 条任务'),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -249,6 +276,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     )
                   : null),
           onTap: () {
+            if (_isMultiSelectMode) {
+              setState(() {
+                _isMultiSelectMode = false;
+                _batchSelectedIds.clear();
+              });
+            }
             onTap();
             closeIfDrawer();
           },
@@ -344,8 +377,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                     ),
                   ),
-                  ...ctrl.lists.map(
-                    (list) => navItem(
+                  ...ctrl.lists.expand((list) {
+                    final tile = navItem(
                       icon: Icons.list_rounded,
                       iconColor: list.color,
                       label: list.name,
@@ -379,8 +412,20 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                               ],
                             ),
-                    ),
-                  ),
+                    );
+                    if (list.id == TaskList.inboxId) {
+                      final trashTile = navItem(
+                        icon: Icons.delete_outline,
+                        iconColor: Colors.redAccent,
+                        label: '垃圾桶',
+                        count: ctrl.countForSmartFilter(SmartFilter.trash),
+                        selected: ctrl.activeSmartFilter == SmartFilter.trash,
+                        onTap: () => ctrl.selectSmartFilter(SmartFilter.trash),
+                      );
+                      return [tile, trashTile];
+                    }
+                    return [tile];
+                  }),
                 ],
               ),
             ),
@@ -447,6 +492,8 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
 
+    final inTrash = ctrl.activeSmartFilter == SmartFilter.trash;
+
     return Column(
       children: [
         if (_isMultiSelectMode)
@@ -478,6 +525,16 @@ class _HomeScreenState extends State<HomeScreen> {
                         : '全选',
                   ),
                 ),
+                if (inTrash) ...[
+                  const SizedBox(width: 4),
+                  OutlinedButton.icon(
+                    onPressed: _batchSelectedIds.isEmpty
+                        ? null
+                        : _restoreSelectedBatch,
+                    icon: const Icon(Icons.restore_from_trash, size: 18),
+                    label: const Text('恢复'),
+                  ),
+                ],
                 const SizedBox(width: 4),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
@@ -486,7 +543,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   onPressed:
                       _batchSelectedIds.isEmpty ? null : _deleteSelectedBatch,
                   icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-                  label: const Text('一键删除'),
+                  label: Text(inTrash ? '彻底删除' : '一键删除'),
                 ),
               ],
             ),
@@ -517,45 +574,94 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
 
-        // Quick inline add bar
+        // Quick inline add bar (with Edit button right on the left!)
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
           child: Row(
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _quickAddCtrl,
-                  decoration: InputDecoration(
-                    hintText: '+ 快速添加任务到「${ctrl.currentSectionTitle}」，回车保存',
-                    isDense: true,
-                    filled: true,
-                    fillColor: cs.surfaceContainerHighest.withAlpha(110),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide.none,
-                    ),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  onSubmitted: (val) async {
-                    if (val.trim().isEmpty) return;
-                    DateTime? due;
-                    if (ctrl.activeSmartFilter == SmartFilter.today) {
-                      final now = DateTime.now();
-                      due = DateTime(now.year, now.month, now.day, 18, 0);
-                    }
-                    await ctrl.createTask(title: val, dueDate: due);
-                    _quickAddCtrl.clear();
-                  },
                 ),
+                onPressed: _toggleMultiSelectMode,
+                icon: Icon(
+                  _isMultiSelectMode ? Icons.check : Icons.edit_outlined,
+                  size: 16,
+                ),
+                label: Text(_isMultiSelectMode ? '完成' : '编辑'),
               ),
               const SizedBox(width: 8),
-              IconButton.filled(
-                tooltip: '详细新建任务',
-                icon: const Icon(Icons.add),
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => AddTaskDialog(controller: ctrl),
+              if (inTrash) ...[
+                Expanded(
+                  child: Text(
+                    '垃圾桶中的任务在这里删除后才会彻底清除',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: cs.onSurface.withAlpha(150),
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-              ),
+                if (tasks.isNotEmpty)
+                  TextButton.icon(
+                    onPressed: () async {
+                      final n = await ctrl.emptyTrash();
+                      if (mounted && n > 0) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('已彻底清空垃圾桶（$n 条任务）')),
+                        );
+                      }
+                    },
+                    icon: const Icon(
+                      Icons.delete_forever,
+                      size: 18,
+                      color: Colors.redAccent,
+                    ),
+                    label: const Text(
+                      '清空垃圾桶',
+                      style: TextStyle(color: Colors.redAccent),
+                    ),
+                  ),
+              ] else ...[
+                Expanded(
+                  child: TextField(
+                    controller: _quickAddCtrl,
+                    decoration: InputDecoration(
+                      hintText: '+ 快速添加任务到「${ctrl.currentSectionTitle}」，回车保存',
+                      isDense: true,
+                      filled: true,
+                      fillColor: cs.surfaceContainerHighest.withAlpha(110),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                    onSubmitted: (val) async {
+                      if (val.trim().isEmpty) return;
+                      DateTime? due;
+                      if (ctrl.activeSmartFilter == SmartFilter.today) {
+                        final now = DateTime.now();
+                        due = DateTime(now.year, now.month, now.day, 18, 0);
+                      }
+                      await ctrl.createTask(title: val, dueDate: due);
+                      _quickAddCtrl.clear();
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  tooltip: '详细新建任务',
+                  icon: const Icon(Icons.add),
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => AddTaskDialog(controller: ctrl),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -646,21 +752,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     final n = await ctrl.clearCompletedTasks();
                     if (mounted && n > 0) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('已一键清空 $n 条已完成任务')),
+                        SnackBar(content: Text('已将 $n 条已完成任务移入垃圾桶')),
                       );
                     }
                   },
                   icon: const Icon(Icons.delete_sweep, size: 18, color: Colors.redAccent),
                   label: const Text('一键清空', style: TextStyle(color: Colors.redAccent)),
                 ),
-              TextButton.icon(
-                onPressed: _toggleMultiSelectMode,
-                icon: Icon(
-                  _isMultiSelectMode ? Icons.check : Icons.edit_outlined,
-                  size: 18,
-                ),
-                label: Text(_isMultiSelectMode ? '完成' : '编辑'),
-              ),
               IconButton(
                 tooltip: '搜索任务',
                 icon: const Icon(Icons.search),

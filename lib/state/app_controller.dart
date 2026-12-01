@@ -13,7 +13,7 @@ import '../services/reminder_service.dart';
 import '../services/settings_service.dart';
 import '../services/sync_service.dart';
 
-enum SmartFilter { all, today, next7Days, completed }
+enum SmartFilter { all, today, next7Days, completed, trash }
 
 class AppController extends ChangeNotifier {
   final _uuid = const Uuid();
@@ -69,6 +69,8 @@ class AppController extends ChangeNotifier {
           return '最近7天';
         case SmartFilter.completed:
           return '已完成';
+        case SmartFilter.trash:
+          return '垃圾桶';
       }
     }
     final list = getListById(_activeListId);
@@ -98,7 +100,9 @@ class AppController extends ChangeNotifier {
   }
 
   int countForList(String listId) {
-    return _tasks.where((t) => !t.isCompleted && t.listId == listId).length;
+    return _tasks
+        .where((t) => !t.isCompleted && !t.isTrashed && t.listId == listId)
+        .length;
   }
 
   List<TaskItem> get visibleTasks => _filterTasks(
@@ -118,8 +122,9 @@ class AppController extends ChangeNotifier {
     if (q.isNotEmpty) {
       items = items.where(
         (t) =>
-            t.title.toLowerCase().contains(q) ||
-            t.notes.toLowerCase().contains(q),
+            !t.isTrashed &&
+            (t.title.toLowerCase().contains(q) ||
+                t.notes.toLowerCase().contains(q)),
       );
     } else if (smart != null) {
       final now = DateTime.now();
@@ -128,26 +133,29 @@ class AppController extends ChangeNotifier {
 
       switch (smart) {
         case SmartFilter.all:
-          items = items.where((t) => !t.isCompleted);
+          items = items.where((t) => !t.isCompleted && !t.isTrashed);
           break;
         case SmartFilter.today:
           items = items.where((t) {
-            if (t.isCompleted || t.dueDate == null) return false;
+            if (t.isCompleted || t.isTrashed || t.dueDate == null) return false;
             return !t.dueDate!.toLocal().isAfter(endOfToday);
           });
           break;
         case SmartFilter.next7Days:
           items = items.where((t) {
-            if (t.isCompleted || t.dueDate == null) return false;
+            if (t.isCompleted || t.isTrashed || t.dueDate == null) return false;
             return !t.dueDate!.toLocal().isAfter(endOf7Days);
           });
           break;
         case SmartFilter.completed:
-          items = items.where((t) => t.isCompleted);
+          items = items.where((t) => t.isCompleted && !t.isTrashed);
+          break;
+        case SmartFilter.trash:
+          items = items.where((t) => t.isTrashed);
           break;
       }
     } else if (listId != null) {
-      items = items.where((t) => t.listId == listId);
+      items = items.where((t) => !t.isTrashed && t.listId == listId);
     }
 
     final result = items.toList();
@@ -372,39 +380,28 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> deleteTask(TaskItem task) async {
-    final now = DateTime.now().toUtc();
-    await _db.upsertTask(task.copyWith(isDeleted: true, updatedAt: now));
-    await ReminderService.instance.cancelForTask(task.id);
-
-    for (final sub in subtasksForTask(task.id)) {
-      await _db.upsertSubtask(sub.copyWith(isDeleted: true, updatedAt: now));
-    }
-    for (final att in attachmentsForTask(task.id)) {
-      await _db.upsertAttachment(att.copyWith(isDeleted: true, updatedAt: now));
-      await AttachmentService.instance.deleteLocalFile(att.remoteName);
-    }
-
-    if (_selectedTaskId == task.id) {
-      _selectedTaskId = null;
-    }
-    await _reloadFromDb();
-    notifyListeners();
-    _scheduleAutoSync();
+    await deleteTasksBatch([task]);
   }
 
   Future<void> deleteTasksBatch(List<TaskItem> tasksToDelete) async {
     if (tasksToDelete.isEmpty) return;
     final now = DateTime.now().toUtc();
     for (final task in tasksToDelete) {
-      await _db.upsertTask(task.copyWith(isDeleted: true, updatedAt: now));
       await ReminderService.instance.cancelForTask(task.id);
-      for (final sub in subtasksForTask(task.id)) {
-        await _db.upsertSubtask(sub.copyWith(isDeleted: true, updatedAt: now));
-      }
-      for (final att in attachmentsForTask(task.id)) {
-        await _db
-            .upsertAttachment(att.copyWith(isDeleted: true, updatedAt: now));
-        await AttachmentService.instance.deleteLocalFile(att.remoteName);
+      if (task.isTrashed) {
+        // Already in Trash -> permanently delete
+        await _db.upsertTask(task.copyWith(isDeleted: true, updatedAt: now));
+        for (final sub in subtasksForTask(task.id)) {
+          await _db.upsertSubtask(sub.copyWith(isDeleted: true, updatedAt: now));
+        }
+        for (final att in attachmentsForTask(task.id)) {
+          await _db
+              .upsertAttachment(att.copyWith(isDeleted: true, updatedAt: now));
+          await AttachmentService.instance.deleteLocalFile(att.remoteName);
+        }
+      } else {
+        // Move to Trash first
+        await _db.upsertTask(task.copyWith(isTrashed: true, updatedAt: now));
       }
       if (_selectedTaskId == task.id) {
         _selectedTaskId = null;
@@ -415,8 +412,30 @@ class AppController extends ChangeNotifier {
     _scheduleAutoSync();
   }
 
+  Future<void> restoreTasksBatch(List<TaskItem> tasksToRestore) async {
+    if (tasksToRestore.isEmpty) return;
+    final now = DateTime.now().toUtc();
+    for (final task in tasksToRestore) {
+      final restored = task.copyWith(isTrashed: false, updatedAt: now);
+      await _db.upsertTask(restored);
+      await ReminderService.instance.scheduleForTask(restored);
+      if (_selectedTaskId == task.id) {
+        _selectedTaskId = null;
+      }
+    }
+    await _reloadFromDb();
+    notifyListeners();
+    _scheduleAutoSync();
+  }
+
+  Future<int> emptyTrash() async {
+    final trashed = _tasks.where((t) => t.isTrashed).toList();
+    await deleteTasksBatch(trashed);
+    return trashed.length;
+  }
+
   Future<int> clearCompletedTasks() async {
-    final completed = _tasks.where((t) => t.isCompleted).toList();
+    final completed = _tasks.where((t) => t.isCompleted && !t.isTrashed).toList();
     await deleteTasksBatch(completed);
     return completed.length;
   }

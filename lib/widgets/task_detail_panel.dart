@@ -149,11 +149,16 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
   }
 
   Future<void> _confirmDeleteTask() async {
+    final isTrashed = widget.task.isTrashed;
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('删除任务'),
-        content: Text('确定要删除「${widget.task.title}」及其所有附件吗？'),
+        title: Text(isTrashed ? '彻底删除任务' : '移入垃圾桶'),
+        content: Text(
+          isTrashed
+              ? '确定要彻底删除「${widget.task.title}」及其所有附件吗？彻底删除后无法恢复。'
+              : '确定将「${widget.task.title}」移入垃圾桶吗？可在垃圾桶中恢复或彻底删除。',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -162,7 +167,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('删除'),
+            child: Text(isTrashed ? '彻底删除' : '移入垃圾桶'),
           ),
         ],
       ),
@@ -266,8 +271,19 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                 ),
               ),
             ),
+            if (task.isTrashed)
+              IconButton(
+                tooltip: '从垃圾桶恢复',
+                icon: const Icon(Icons.restore_from_trash, color: Colors.green),
+                onPressed: () async {
+                  await widget.controller.restoreTasksBatch([task]);
+                  if (widget.isFullScreen && mounted) {
+                    Navigator.of(context).pop();
+                  }
+                },
+              ),
             IconButton(
-              tooltip: '删除任务',
+              tooltip: task.isTrashed ? '彻底删除' : '移入垃圾桶',
               icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
               onPressed: _confirmDeleteTask,
             ),

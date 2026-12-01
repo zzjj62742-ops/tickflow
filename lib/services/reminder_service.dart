@@ -44,7 +44,7 @@ class ReminderService {
 
   Future<void> scheduleForTask(TaskItem task) async {
     await cancelForTask(task.id);
-    if (task.isCompleted || task.isDeleted || task.reminderAt == null) return;
+    if (task.isCompleted || task.isTrashed || task.isDeleted || task.reminderAt == null) return;
 
     final localTime = task.reminderAt!.toLocal();
     if (localTime.isBefore(DateTime.now())) return;
@@ -101,7 +101,7 @@ class ReminderService {
     _desktopTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       final now = DateTime.now();
       for (final task in getTasks()) {
-        if (task.isCompleted || task.isDeleted || task.reminderAt == null) {
+        if (task.isCompleted || task.isTrashed || task.isDeleted || task.reminderAt == null) {
           continue;
         }
         final target = task.reminderAt!.toLocal();

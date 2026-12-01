@@ -97,6 +97,7 @@ class TaskItem {
   final DateTime? completedAt;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final bool isTrashed;
   final bool isDeleted;
 
   const TaskItem({
@@ -112,6 +113,7 @@ class TaskItem {
     this.completedAt,
     required this.createdAt,
     required this.updatedAt,
+    this.isTrashed = false,
     this.isDeleted = false,
   });
 
@@ -146,6 +148,7 @@ class TaskItem {
     bool clearCompletedAt = false,
     DateTime? createdAt,
     DateTime? updatedAt,
+    bool? isTrashed,
     bool? isDeleted,
   }) {
     return TaskItem(
@@ -161,6 +164,7 @@ class TaskItem {
       completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      isTrashed: isTrashed ?? this.isTrashed,
       isDeleted: isDeleted ?? this.isDeleted,
     );
   }
@@ -179,6 +183,7 @@ class TaskItem {
       'completed_at': completedAt?.toUtc().millisecondsSinceEpoch,
       'created_at': createdAt.toUtc().millisecondsSinceEpoch,
       'updated_at': updatedAt.toUtc().millisecondsSinceEpoch,
+      'is_trashed': isTrashed ? 1 : 0,
       'is_deleted': isDeleted ? 1 : 0,
     };
   }
@@ -218,6 +223,7 @@ class TaskItem {
         map['updated_at'] as int,
         isUtc: true,
       ),
+      isTrashed: (map['is_trashed'] as int? ?? 0) == 1,
       isDeleted: (map['is_deleted'] as int? ?? 0) == 1,
     );
   }
@@ -235,6 +241,7 @@ class TaskItem {
         'completedAt': completedAt?.toUtc().millisecondsSinceEpoch,
         'createdAt': createdAt.toUtc().millisecondsSinceEpoch,
         'updatedAt': updatedAt.toUtc().millisecondsSinceEpoch,
+        'isTrashed': isTrashed,
         'isDeleted': isDeleted,
       };
 
@@ -273,6 +280,7 @@ class TaskItem {
         json['updatedAt'] as int,
         isUtc: true,
       ),
+      isTrashed: json['isTrashed'] as bool? ?? false,
       isDeleted: json['isDeleted'] as bool? ?? false,
     );
   }
