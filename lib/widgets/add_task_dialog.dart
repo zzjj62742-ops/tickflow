@@ -86,9 +86,7 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
     if (date == null || !mounted) return;
     final defaultTime = existing != null
         ? TimeOfDay.fromDateTime(existing)
-        : (forReminder
-            ? TimeOfDay.fromDateTime(DateTime.now())
-            : const TimeOfDay(hour: 8, minute: 0));
+        : const TimeOfDay(hour: 8, minute: 0);
     final time = await showTimePicker(
       context: context,
       initialTime: defaultTime,
@@ -97,8 +95,8 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
       date.year,
       date.month,
       date.day,
-      time?.hour ?? (forReminder ? defaultTime.hour : 8),
-      time?.minute ?? (forReminder ? defaultTime.minute : 0),
+      time?.hour ?? defaultTime.hour,
+      time?.minute ?? defaultTime.minute,
     );
     setState(() {
       if (forReminder) {

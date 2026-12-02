@@ -90,9 +90,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     if (date == null || !mounted) return;
     final defaultTime = localCurrent != null
         ? TimeOfDay.fromDateTime(localCurrent)
-        : (forReminder
-            ? TimeOfDay.fromDateTime(DateTime.now())
-            : const TimeOfDay(hour: 8, minute: 0));
+        : const TimeOfDay(hour: 8, minute: 0);
     final time = await showTimePicker(
       context: context,
       initialTime: defaultTime,
@@ -101,8 +99,8 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
       date.year,
       date.month,
       date.day,
-      time?.hour ?? (forReminder ? defaultTime.hour : 8),
-      time?.minute ?? (forReminder ? defaultTime.minute : 0),
+      time?.hour ?? defaultTime.hour,
+      time?.minute ?? defaultTime.minute,
     );
     if (forReminder) {
       await widget.controller.updateTask(
