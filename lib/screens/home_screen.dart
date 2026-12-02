@@ -307,21 +307,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         child: ListTile(
           dense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           selected: selected,
           selectedTileColor: cs.primary.withAlpha(26),
           leading: Icon(icon, size: 20, color: iconColor),
           title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: trailing ??
-              (count > 0
-                  ? Text(
-                      '$count',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: cs.onSurface.withAlpha(140),
-                      ),
-                    )
-                  : null),
+              SizedBox(
+                width: 24,
+                child: count > 0
+                    ? Text(
+                        '$count',
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: cs.onSurface.withAlpha(140),
+                        ),
+                      )
+                    : null,
+              ),
           onTap: () {
             if (_isMultiSelectMode) {
               setState(() {
@@ -432,19 +437,32 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           : Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                if (ctrl.countForList(list.id) > 0)
-                                  Text(
-                                    '${ctrl.countForList(list.id)}',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: cs.onSurface.withAlpha(140),
-                                    ),
-                                  ),
                                 IconButton(
                                   tooltip: '编辑清单',
-                                  visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.edit_outlined, size: 15),
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 28,
+                                    minHeight: 28,
+                                  ),
+                                  icon: Icon(
+                                    Icons.edit_outlined,
+                                    size: 15,
+                                    color: cs.onSurface.withAlpha(140),
+                                  ),
                                   onPressed: () => _showListDialog(editing: list),
+                                ),
+                                SizedBox(
+                                  width: 24,
+                                  child: ctrl.countForList(list.id) > 0
+                                      ? Text(
+                                          '${ctrl.countForList(list.id)}',
+                                          textAlign: TextAlign.right,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: cs.onSurface.withAlpha(140),
+                                          ),
+                                        )
+                                      : null,
                                 ),
                               ],
                             ),
