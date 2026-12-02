@@ -37,6 +37,9 @@ class SyncService {
   static const _kSyncedAttachmentsKey = 'webdav_synced_attachments_v1';
   static const _kCleanedDeletedAttachmentsKey =
       'webdav_cleaned_deleted_attachments_v1';
+  static const _kLastRemoteEtagKey = 'webdav_last_remote_etag_v1';
+  static const _kLastSyncedLocalDigestKey =
+      'webdav_last_synced_local_digest_v1';
   final Set<String> _ensuredFolders = {};
 
   static List<T> mergeByUpdatedAt<T>({
@@ -123,14 +126,61 @@ class SyncService {
         attachments: localAttachments,
       );
 
-      // 2. Download remote JSON snapshot
+      final prefs = await SharedPreferences.getInstance();
+      final knownRemoteAttachments =
+          (prefs.getStringList(_kSyncedAttachmentsKey) ?? []).toSet();
+      final cleanedDeletedAttachments =
+          (prefs.getStringList(_kCleanedDeletedAttachmentsKey) ?? []).toSet();
+      final lastRemoteEtag = prefs.getString(_kLastRemoteEtagKey);
+      final lastSyncedLocalDigest = prefs.getString(_kLastSyncedLocalDigestKey);
+
+      final attachmentSvc = AttachmentService.instance;
+      var hasPendingAttachmentWork = false;
+      for (final att in localAttachments) {
+        if (att.isDeleted) {
+          if (!cleanedDeletedAttachments.contains(att.remoteName)) {
+            hasPendingAttachmentWork = true;
+            break;
+          }
+        } else {
+          final localFile = await attachmentSvc.getLocalFile(att.remoteName);
+          if (!await localFile.exists() ||
+              !knownRemoteAttachments.contains(att.remoteName)) {
+            hasPendingAttachmentWork = true;
+            break;
+          }
+        }
+      }
+
+      // 2. Conditional GET with If-None-Match (HTTP 304 = 0 bytes downloaded!)
+      final canUse304FastPath = !hasPendingAttachmentWork &&
+          lastRemoteEtag != null &&
+          lastRemoteEtag.isNotEmpty &&
+          lastSyncedLocalDigest == localDigest;
+
+      final downloadRes = await client.downloadBytesConditional(
+        dataFile,
+        ifNoneMatch: canUse304FastPath ? lastRemoteEtag : null,
+      );
+
+      if (downloadRes.notModified && canUse304FastPath) {
+        final now = DateTime.now();
+        await SettingsService.instance.updateLastSyncAt(now);
+        return SyncResult(
+          success: true,
+          message: '同步成功（已是最新）',
+          dataChanged: false,
+          syncedAt: now,
+        );
+      }
+
       var remoteLists = <TaskList>[];
       var remoteTasks = <TaskItem>[];
       var remoteSubtasks = <SubtaskItem>[];
       var remoteAttachments = <AttachmentItem>[];
       var hasRemoteSnapshot = false;
 
-      final remoteBytes = await client.downloadBytes(dataFile);
+      final remoteBytes = downloadRes.bytes;
       if (remoteBytes != null && remoteBytes.isNotEmpty) {
         hasRemoteSnapshot = true;
         final decoded =
@@ -192,15 +242,9 @@ class SyncService {
       );
 
       // 4. Sync attachment binaries (skip already-synced attachments via cache!)
-      final prefs = await SharedPreferences.getInstance();
-      final knownRemoteAttachments =
-          (prefs.getStringList(_kSyncedAttachmentsKey) ?? []).toSet();
-      final cleanedDeletedAttachments =
-          (prefs.getStringList(_kCleanedDeletedAttachmentsKey) ?? []).toSet();
       var knownChanged = false;
       var cleanedChanged = false;
 
-      final attachmentSvc = AttachmentService.instance;
       var uploaded = 0;
       var downloaded = 0;
 
@@ -272,6 +316,7 @@ class SyncService {
 
       // 6. Upload merged JSON snapshot ONLY if remote is missing or differs
       final needUploadJson = !hasRemoteSnapshot || mergedDigest != remoteDigest;
+      String? finalEtag = downloadRes.etag;
       if (needUploadJson) {
         final payload = {
           'version': 1,
@@ -282,11 +327,19 @@ class SyncService {
           'attachments': mergedAttachments.map((e) => e.toJson()).toList(),
         };
         final jsonBytes = Uint8List.fromList(utf8.encode(jsonEncode(payload)));
-        await client.uploadBytes(
+        finalEtag = await client.uploadBytes(
           dataFile,
           jsonBytes,
           contentType: 'application/json; charset=utf-8',
         );
+      }
+
+      // Persist ETag & synced local digest so idle polls return HTTP 304 (0 bytes)
+      await prefs.setString(_kLastSyncedLocalDigestKey, mergedDigest);
+      if (finalEtag != null && finalEtag.isNotEmpty) {
+        await prefs.setString(_kLastRemoteEtagKey, finalEtag);
+      } else {
+        await prefs.remove(_kLastRemoteEtagKey);
       }
 
       final now = DateTime.now();

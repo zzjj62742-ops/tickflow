@@ -3,6 +3,18 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+class WebDavDownloadResult {
+  final Uint8List? bytes;
+  final String? etag;
+  final bool notModified;
+
+  const WebDavDownloadResult({
+    this.bytes,
+    this.etag,
+    this.notModified = false,
+  });
+}
+
 class WebDavException implements Exception {
   final int? statusCode;
   final String message;
@@ -108,20 +120,44 @@ class WebDavClient {
   }
 
   Future<Uint8List?> downloadBytes(String relativePath) async {
+    final result = await downloadBytesConditional(relativePath);
+    return result.bytes;
+  }
+
+  Future<WebDavDownloadResult> downloadBytesConditional(
+    String relativePath, {
+    String? ifNoneMatch,
+  }) async {
+    final headers = {
+      ..._authHeaders,
+      if (ifNoneMatch != null && ifNoneMatch.isNotEmpty)
+        'If-None-Match': ifNoneMatch,
+    };
     final res = await _client
-        .get(_resolve(relativePath), headers: _authHeaders)
+        .get(_resolve(relativePath), headers: headers)
         .timeout(const Duration(seconds: 60));
-    if (res.statusCode == 404) return null;
+    if (res.statusCode == 304) {
+      return WebDavDownloadResult(
+        notModified: true,
+        etag: res.headers['etag'] ?? ifNoneMatch,
+      );
+    }
+    if (res.statusCode == 404) {
+      return const WebDavDownloadResult(bytes: null);
+    }
     if (res.statusCode == 401 || res.statusCode == 403) {
       throw WebDavException('认证失败，请检查 WebDAV 账号密码', statusCode: res.statusCode);
     }
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw WebDavException('下载失败: $relativePath', statusCode: res.statusCode);
     }
-    return res.bodyBytes;
+    return WebDavDownloadResult(
+      bytes: res.bodyBytes,
+      etag: res.headers['etag'],
+    );
   }
 
-  Future<void> uploadBytes(
+  Future<String?> uploadBytes(
     String relativePath,
     Uint8List bytes, {
     String contentType = 'application/octet-stream',
@@ -139,6 +175,7 @@ class WebDavClient {
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw WebDavException('上传失败: $relativePath', statusCode: res.statusCode);
     }
+    return res.headers['etag'];
   }
 
   Future<void> delete(String relativePath) async {
