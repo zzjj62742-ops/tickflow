@@ -325,25 +325,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: ListView(
                 children: [
                   navItem(
-                    icon: Icons.today,
-                    iconColor: cs.primary,
-                    label: '今天',
-                    count: ctrl.countForSmartFilter(SmartFilter.today),
-                    selected: ctrl.activeSmartFilter == SmartFilter.today,
-                    onTap: () => ctrl.selectSmartFilter(SmartFilter.today),
-                  ),
-                  navItem(
-                    icon: Icons.date_range,
-                    iconColor: Colors.orange,
-                    label: '最近7天',
-                    count: ctrl.countForSmartFilter(SmartFilter.next7Days),
-                    selected: ctrl.activeSmartFilter == SmartFilter.next7Days,
-                    onTap: () => ctrl.selectSmartFilter(SmartFilter.next7Days),
-                  ),
-                  navItem(
                     icon: Icons.inbox_outlined,
-                    iconColor: Colors.teal,
-                    label: '所有任务',
+                    iconColor: cs.primary,
+                    label: '任务',
                     count: ctrl.countForSmartFilter(SmartFilter.all),
                     selected: ctrl.activeSmartFilter == SmartFilter.all,
                     onTap: () => ctrl.selectSmartFilter(SmartFilter.all),
@@ -355,6 +339,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     count: ctrl.countForSmartFilter(SmartFilter.completed),
                     selected: ctrl.activeSmartFilter == SmartFilter.completed,
                     onTap: () => ctrl.selectSmartFilter(SmartFilter.completed),
+                  ),
+                  navItem(
+                    icon: Icons.delete_outline,
+                    iconColor: Colors.redAccent,
+                    label: '垃圾桶',
+                    count: ctrl.countForSmartFilter(SmartFilter.trash),
+                    selected: ctrl.activeSmartFilter == SmartFilter.trash,
+                    onTap: () => ctrl.selectSmartFilter(SmartFilter.trash),
                   ),
                   const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -393,8 +385,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ],
                     ),
                   ),
-                  ...ctrl.lists.expand((list) {
-                    final tile = navItem(
+                  ...ctrl.lists.map(
+                    (list) => navItem(
                       icon: Icons.list_rounded,
                       iconColor: list.color,
                       label: list.name,
@@ -428,20 +420,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 ),
                               ],
                             ),
-                    );
-                    if (list.id == TaskList.inboxId) {
-                      final trashTile = navItem(
-                        icon: Icons.delete_outline,
-                        iconColor: Colors.redAccent,
-                        label: '垃圾桶',
-                        count: ctrl.countForSmartFilter(SmartFilter.trash),
-                        selected: ctrl.activeSmartFilter == SmartFilter.trash,
-                        onTap: () => ctrl.selectSmartFilter(SmartFilter.trash),
-                      );
-                      return [tile, trashTile];
-                    }
-                    return [tile];
-                  }),
+                    ),
+                  ),
                 ],
               ),
             ),

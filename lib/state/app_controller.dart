@@ -24,7 +24,7 @@ class AppController extends ChangeNotifier {
   List<SubtaskItem> _subtasks = [];
   List<AttachmentItem> _attachments = [];
 
-  SmartFilter? _activeSmartFilter = SmartFilter.today;
+  SmartFilter? _activeSmartFilter = SmartFilter.all;
   String? _activeListId;
   String? _selectedTaskId;
   String _searchQuery = '';
@@ -64,7 +64,7 @@ class AppController extends ChangeNotifier {
     if (_activeSmartFilter != null) {
       switch (_activeSmartFilter!) {
         case SmartFilter.all:
-          return '所有任务';
+          return '任务';
         case SmartFilter.today:
           return '今天';
         case SmartFilter.next7Days:
@@ -299,7 +299,7 @@ class AppController extends ChangeNotifier {
     }
     await _db.upsertList(target.copyWith(isDeleted: true, updatedAt: now));
     if (_activeListId == listId) {
-      _activeSmartFilter = SmartFilter.today;
+      _activeSmartFilter = SmartFilter.all;
       _activeListId = null;
     }
     await _reloadFromDb();
