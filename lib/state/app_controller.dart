@@ -206,8 +206,8 @@ class AppController extends ChangeNotifier {
 
   void _startPeriodicSync() {
     _periodicSyncTimer?.cancel();
-    _periodicSyncTimer = Timer.periodic(const Duration(minutes: 3), (_) {
-      syncIfDue(minInterval: const Duration(minutes: 2));
+    _periodicSyncTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      syncIfDue(minInterval: const Duration(seconds: 50));
     });
   }
 
@@ -601,7 +601,9 @@ class AppController extends ChangeNotifier {
     final result = await SyncService.instance.syncNow(_webDavConfig);
     if (result.success) {
       _webDavConfig = _webDavConfig.copyWith(lastSyncAt: result.syncedAt);
-      await _reloadFromDb();
+      if (result.dataChanged) {
+        await _reloadFromDb();
+      }
     }
     _isSyncing = false;
     _syncStatusMessage = result.message;
