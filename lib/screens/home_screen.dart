@@ -318,15 +318,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     '轻滴清单',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
-                  const Spacer(),
-                  IconButton(
-                    tooltip: '坚果云 / WebDAV 同步设置',
-                    icon: const Icon(Icons.cloud_outlined, size: 20),
-                    onPressed: () {
-                      closeIfDrawer();
-                      _openSyncSettings();
-                    },
-                  ),
                 ],
               ),
             ),
@@ -457,6 +448,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             const Divider(height: 1),
             ListTile(
               dense: true,
+              contentPadding: const EdgeInsets.only(left: 16, right: 6),
               leading: ctrl.isSyncing
                   ? const SizedBox(
                       width: 18,
@@ -475,6 +467,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               title: Text(
                 ctrl.webDavConfig.isConfigured ? '立即同步（WebDAV）' : '配置坚果云同步',
                 style: const TextStyle(fontSize: 13),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: IconButton(
+                tooltip: '同步与桌面设置',
+                icon: const Icon(Icons.settings_outlined, size: 19),
+                onPressed: () {
+                  closeIfDrawer();
+                  _openSyncSettings();
+                },
               ),
               onTap: () {
                 closeIfDrawer();
@@ -572,22 +574,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   tooltip: '搜索任务',
                   icon: const Icon(Icons.search, size: 20),
                   onPressed: () => setState(() => _showSearch = !_showSearch),
-                ),
-                IconButton(
-                  tooltip: '立即同步',
-                  icon: ctrl.isSyncing
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.sync, size: 20),
-                  onPressed: ctrl.isSyncing ? null : _triggerSync,
-                ),
-                IconButton(
-                  tooltip: '同步设置',
-                  icon: const Icon(Icons.settings_outlined, size: 20),
-                  onPressed: _openSyncSettings,
                 ),
               ],
             ),
@@ -871,22 +857,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       icon: const Icon(Icons.search),
                       onPressed: () =>
                           setState(() => _showSearch = !_showSearch),
-                    ),
-                    IconButton(
-                      tooltip: '立即同步',
-                      icon: ctrl.isSyncing
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.sync),
-                      onPressed: ctrl.isSyncing ? null : _triggerSync,
-                    ),
-                    IconButton(
-                      tooltip: '同步设置',
-                      icon: const Icon(Icons.settings_outlined),
-                      onPressed: _openSyncSettings,
                     ),
                   ],
                 ),
