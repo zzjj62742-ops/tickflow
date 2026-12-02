@@ -150,6 +150,40 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ],
           ),
           actions: [
+            if (editing != null && editing.id != TaskList.inboxId)
+              TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+                onPressed: () async {
+                  final ok = await showDialog<bool>(
+                    context: ctx,
+                    builder: (c) => AlertDialog(
+                      title: const Text('删除清单'),
+                      content: Text(
+                        '确定删除清单「${editing.name}」吗？（该清单下的任务会自动移回「收集箱」，不会丢失）',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.of(c).pop(false),
+                          child: const Text('取消'),
+                        ),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.redAccent,
+                          ),
+                          onPressed: () => Navigator.of(c).pop(true),
+                          child: const Text('确认删除'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (ok == true) {
+                    await widget.controller.deleteList(editing.id);
+                    if (ctx.mounted) Navigator.of(ctx).pop();
+                  }
+                },
+                icon: const Icon(Icons.delete_outline, size: 18),
+                label: const Text('删除清单'),
+              ),
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
               child: const Text('取消'),
@@ -409,14 +443,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 IconButton(
                                   tooltip: '编辑清单',
                                   visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.edit_outlined, size: 14),
+                                  icon: const Icon(Icons.edit_outlined, size: 15),
                                   onPressed: () => _showListDialog(editing: list),
-                                ),
-                                IconButton(
-                                  tooltip: '删除清单',
-                                  visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.close, size: 14),
-                                  onPressed: () => ctrl.deleteList(list.id),
                                 ),
                               ],
                             ),
