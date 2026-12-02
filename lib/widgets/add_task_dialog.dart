@@ -75,7 +75,8 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
   }
 
   Future<void> _pickDateTime({required bool forReminder}) async {
-    final initial = (forReminder ? _reminderAt : _dueDate) ?? DateTime.now();
+    final existing = forReminder ? _reminderAt : _dueDate;
+    final initial = existing ?? DateTime.now();
     final date = await showDatePicker(
       context: context,
       initialDate: initial,
@@ -83,16 +84,21 @@ class _AddTaskDialogState extends State<AddTaskDialog> {
       lastDate: DateTime(2100),
     );
     if (date == null || !mounted) return;
+    final defaultTime = existing != null
+        ? TimeOfDay.fromDateTime(existing)
+        : (forReminder
+            ? TimeOfDay.fromDateTime(DateTime.now())
+            : const TimeOfDay(hour: 8, minute: 0));
     final time = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.fromDateTime(initial),
+      initialTime: defaultTime,
     );
     final combined = DateTime(
       date.year,
       date.month,
       date.day,
-      time?.hour ?? 9,
-      time?.minute ?? 0,
+      time?.hour ?? (forReminder ? defaultTime.hour : 8),
+      time?.minute ?? (forReminder ? defaultTime.minute : 0),
     );
     setState(() {
       if (forReminder) {

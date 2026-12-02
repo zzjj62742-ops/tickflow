@@ -199,7 +199,7 @@ class _CalendarViewState extends State<CalendarView> {
                                 date.year,
                                 date.month,
                                 date.day,
-                                18,
+                                8,
                                 0,
                               );
                               await ctrl.createTask(title: val, dueDate: due);
@@ -216,7 +216,7 @@ class _CalendarViewState extends State<CalendarView> {
                               date.year,
                               date.month,
                               date.day,
-                              18,
+                              8,
                               0,
                             );
                             await ctrl.createTask(
@@ -696,7 +696,7 @@ class _CalendarViewState extends State<CalendarView> {
                         _selectedDay.year,
                         _selectedDay.month,
                         _selectedDay.day,
-                        18,
+                        8,
                         0,
                       );
                       await widget.controller.createTask(

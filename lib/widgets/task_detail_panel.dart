@@ -78,7 +78,8 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
 
   Future<void> _pickDateTime({required bool forReminder}) async {
     final current = forReminder ? widget.task.reminderAt : widget.task.dueDate;
-    final initial = current?.toLocal() ?? DateTime.now();
+    final localCurrent = current?.toLocal();
+    final initial = localCurrent ?? DateTime.now();
 
     final date = await showDatePicker(
       context: context,
@@ -87,16 +88,21 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
       lastDate: DateTime(2100),
     );
     if (date == null || !mounted) return;
+    final defaultTime = localCurrent != null
+        ? TimeOfDay.fromDateTime(localCurrent)
+        : (forReminder
+            ? TimeOfDay.fromDateTime(DateTime.now())
+            : const TimeOfDay(hour: 8, minute: 0));
     final time = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.fromDateTime(initial),
+      initialTime: defaultTime,
     );
     final combined = DateTime(
       date.year,
       date.month,
       date.day,
-      time?.hour ?? 9,
-      time?.minute ?? 0,
+      time?.hour ?? (forReminder ? defaultTime.hour : 8),
+      time?.minute ?? (forReminder ? defaultTime.minute : 0),
     );
     if (forReminder) {
       await widget.controller.updateTask(
