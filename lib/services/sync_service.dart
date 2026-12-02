@@ -35,6 +35,8 @@ class SyncService {
   static final SyncService instance = SyncService._();
 
   static const _kSyncedAttachmentsKey = 'webdav_synced_attachments_v1';
+  static const _kCleanedDeletedAttachmentsKey =
+      'webdav_cleaned_deleted_attachments_v1';
   final Set<String> _ensuredFolders = {};
 
   static List<T> mergeByUpdatedAt<T>({
@@ -193,7 +195,10 @@ class SyncService {
       final prefs = await SharedPreferences.getInstance();
       final knownRemoteAttachments =
           (prefs.getStringList(_kSyncedAttachmentsKey) ?? []).toSet();
+      final cleanedDeletedAttachments =
+          (prefs.getStringList(_kCleanedDeletedAttachmentsKey) ?? []).toSet();
       var knownChanged = false;
+      var cleanedChanged = false;
 
       final attachmentSvc = AttachmentService.instance;
       var uploaded = 0;
@@ -205,6 +210,15 @@ class SyncService {
           await attachmentSvc.deleteLocalFile(att.remoteName);
           if (knownRemoteAttachments.remove(att.remoteName)) {
             knownChanged = true;
+          }
+          if (!cleanedDeletedAttachments.contains(att.remoteName)) {
+            try {
+              await client.delete(remotePath);
+              cleanedDeletedAttachments.add(att.remoteName);
+              cleanedChanged = true;
+            } catch (_) {
+              // Retry cleanup on next sync if transient network error occurs
+            }
           }
           continue;
         }
@@ -236,6 +250,12 @@ class SyncService {
         await prefs.setStringList(
           _kSyncedAttachmentsKey,
           knownRemoteAttachments.toList(),
+        );
+      }
+      if (cleanedChanged) {
+        await prefs.setStringList(
+          _kCleanedDeletedAttachmentsKey,
+          cleanedDeletedAttachments.toList(),
         );
       }
 
