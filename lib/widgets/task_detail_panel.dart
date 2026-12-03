@@ -626,11 +626,16 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
 
     Widget wrappedBody = body;
     if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
-      wrappedBody = CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.keyV, control: true): () {
-            _pasteScreenshot(silentIfNoImage: true);
-          },
+      wrappedBody = Focus(
+        canRequestFocus: false,
+        onKeyEvent: (_, event) {
+          if (event is KeyDownEvent &&
+              event.logicalKey == LogicalKeyboardKey.keyV &&
+              HardwareKeyboard.instance.isControlPressed) {
+            unawaited(_pasteScreenshot(silentIfNoImage: true));
+          }
+          // Return ignored so TextFields always handle normal Ctrl+V text paste!
+          return KeyEventResult.ignored;
         },
         child: DropTarget(
           onDragEntered: (_) => setState(() => _isDraggingFile = true),

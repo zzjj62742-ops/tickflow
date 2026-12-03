@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
@@ -442,11 +443,16 @@ if ([System.Windows.Forms.Clipboard]::ContainsImage()) {
     );
 
     if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
-      content = CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.keyV, control: true): () {
-            _pasteScreenshot(silentIfNoImage: true);
-          },
+      content = Focus(
+        canRequestFocus: false,
+        onKeyEvent: (_, event) {
+          if (event is KeyDownEvent &&
+              event.logicalKey == LogicalKeyboardKey.keyV &&
+              HardwareKeyboard.instance.isControlPressed) {
+            unawaited(_pasteScreenshot(silentIfNoImage: true));
+          }
+          // Return ignored so TextFields always handle normal Ctrl+V text paste!
+          return KeyEventResult.ignored;
         },
         child: DropTarget(
           onDragEntered: (_) => setState(() => _isDragging = true),
