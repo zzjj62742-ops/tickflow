@@ -162,7 +162,9 @@ class AppController extends ChangeNotifier {
           break;
       }
     } else if (listId != null) {
-      items = items.where((t) => !t.isTrashed && t.listId == listId);
+      items = items.where(
+        (t) => !t.isCompleted && !t.isTrashed && t.listId == listId,
+      );
     }
 
     final result = items.toList();
