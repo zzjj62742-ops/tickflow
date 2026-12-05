@@ -234,13 +234,6 @@ class SyncService {
         getUpdatedAt: (e) => e.updatedAt,
       );
 
-      final mergedDigest = _canonicalDigest(
-        lists: mergedLists,
-        tasks: mergedTasks,
-        subtasks: mergedSubtasks,
-        attachments: mergedAttachments,
-      );
-
       // 4. Sync attachment binaries (skip already-synced attachments via cache!)
       var knownChanged = false;
       var cleanedChanged = false;
@@ -296,6 +289,34 @@ class SyncService {
           knownRemoteAttachments.toList(),
         );
       }
+
+      // 4.5 Physically purge permanently-deleted tombstones older than 30 days
+      final tombstoneCutoff =
+          DateTime.now().toUtc().subtract(const Duration(days: 30));
+
+      final prunedLists = mergedLists
+          .where((e) => !(e.isDeleted && e.updatedAt.isBefore(tombstoneCutoff)))
+          .toList();
+      final prunedTasks = mergedTasks
+          .where((e) => !(e.isDeleted && e.updatedAt.isBefore(tombstoneCutoff)))
+          .toList();
+      final prunedSubtasks = mergedSubtasks
+          .where((e) => !(e.isDeleted && e.updatedAt.isBefore(tombstoneCutoff)))
+          .toList();
+      final prunedAttachments = <AttachmentItem>[];
+      for (final att in mergedAttachments) {
+        final expired = att.isDeleted &&
+            att.updatedAt.isBefore(tombstoneCutoff) &&
+            cleanedDeletedAttachments.contains(att.remoteName);
+        if (expired) {
+          if (cleanedDeletedAttachments.remove(att.remoteName)) {
+            cleanedChanged = true;
+          }
+        } else {
+          prunedAttachments.add(att);
+        }
+      }
+
       if (cleanedChanged) {
         await prefs.setStringList(
           _kCleanedDeletedAttachmentsKey,
@@ -303,28 +324,36 @@ class SyncService {
         );
       }
 
-      // 5. Save merged metadata locally only if changed
-      final localChanged = mergedDigest != localDigest;
+      final finalDigest = _canonicalDigest(
+        lists: prunedLists,
+        tasks: prunedTasks,
+        subtasks: prunedSubtasks,
+        attachments: prunedAttachments,
+      );
+
+      // 5. Save merged metadata locally only if changed, and purge expired rows
+      final localChanged = finalDigest != localDigest;
       if (localChanged) {
         await db.applySyncedData(
-          lists: mergedLists,
-          tasks: mergedTasks,
-          subtasks: mergedSubtasks,
-          attachments: mergedAttachments,
+          lists: prunedLists,
+          tasks: prunedTasks,
+          subtasks: prunedSubtasks,
+          attachments: prunedAttachments,
         );
+        await db.purgeExpiredTombstones(tombstoneCutoff);
       }
 
       // 6. Upload merged JSON snapshot ONLY if remote is missing or differs
-      final needUploadJson = !hasRemoteSnapshot || mergedDigest != remoteDigest;
+      final needUploadJson = !hasRemoteSnapshot || finalDigest != remoteDigest;
       String? finalEtag = downloadRes.etag;
       if (needUploadJson) {
         final payload = {
           'version': 1,
           'syncedAt': DateTime.now().toUtc().millisecondsSinceEpoch,
-          'lists': mergedLists.map((e) => e.toJson()).toList(),
-          'tasks': mergedTasks.map((e) => e.toJson()).toList(),
-          'subtasks': mergedSubtasks.map((e) => e.toJson()).toList(),
-          'attachments': mergedAttachments.map((e) => e.toJson()).toList(),
+          'lists': prunedLists.map((e) => e.toJson()).toList(),
+          'tasks': prunedTasks.map((e) => e.toJson()).toList(),
+          'subtasks': prunedSubtasks.map((e) => e.toJson()).toList(),
+          'attachments': prunedAttachments.map((e) => e.toJson()).toList(),
         };
         final jsonBytes = Uint8List.fromList(utf8.encode(jsonEncode(payload)));
         finalEtag = await client.uploadBytes(
@@ -335,7 +364,7 @@ class SyncService {
       }
 
       // Persist ETag & synced local digest so idle polls return HTTP 304 (0 bytes)
-      await prefs.setString(_kLastSyncedLocalDigestKey, mergedDigest);
+      await prefs.setString(_kLastSyncedLocalDigestKey, finalDigest);
       if (finalEtag != null && finalEtag.isNotEmpty) {
         await prefs.setString(_kLastRemoteEtagKey, finalEtag);
       } else {

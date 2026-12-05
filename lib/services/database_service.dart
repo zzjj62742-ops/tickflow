@@ -283,4 +283,31 @@ class DatabaseService {
       }
     });
   }
+
+  Future<void> purgeExpiredTombstones(DateTime cutoffUtc) async {
+    final db = await database;
+    final cutoffMs = cutoffUtc.toUtc().millisecondsSinceEpoch;
+    await db.transaction((txn) async {
+      await txn.delete(
+        'task_lists',
+        where: 'is_deleted = 1 AND updated_at < ?',
+        whereArgs: [cutoffMs],
+      );
+      await txn.delete(
+        'tasks',
+        where: 'is_deleted = 1 AND updated_at < ?',
+        whereArgs: [cutoffMs],
+      );
+      await txn.delete(
+        'subtasks',
+        where: 'is_deleted = 1 AND updated_at < ?',
+        whereArgs: [cutoffMs],
+      );
+      await txn.delete(
+        'attachments',
+        where: 'is_deleted = 1 AND updated_at < ?',
+        whereArgs: [cutoffMs],
+      );
+    });
+  }
 }
