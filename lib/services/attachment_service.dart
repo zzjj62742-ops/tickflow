@@ -189,4 +189,78 @@ if ([System.Windows.Forms.Clipboard]::ContainsImage()) {
     }
     return OpenFilex.open(file.path);
   }
+
+  /// Save/export an attachment to a user-chosen location (Windows & Android).
+  /// Returns the saved path (or 'saved' on Android SAF), or null if cancelled.
+  Future<String?> saveAttachmentAs(AttachmentItem item) async {
+    final srcFile = await getLocalFile(item.remoteName);
+    if (!await srcFile.exists()) return null;
+
+    if (Platform.isAndroid) {
+      final bytes = await srcFile.readAsBytes();
+      final savedPath = await FilePicker.platform.saveFile(
+        dialogTitle: '保存文件',
+        fileName: item.fileName,
+        bytes: bytes,
+      );
+      return savedPath;
+    }
+
+    final savePath = await FilePicker.platform.saveFile(
+      dialogTitle: '另存为',
+      fileName: item.fileName,
+    );
+    if (savePath == null || savePath.isEmpty) return null;
+    await srcFile.copy(savePath);
+    return savePath;
+  }
+
+  /// Copy image (bitmap) or file (FileDropList) to Windows clipboard.
+  Future<bool> copyAttachmentToWindowsClipboard(AttachmentItem item) async {
+    if (!Platform.isWindows) return false;
+    final srcFile = await getLocalFile(item.remoteName);
+    if (!await srcFile.exists()) return false;
+
+    final escapedSrc = srcFile.path.replaceAll("'", "''");
+    late final String psScript;
+
+    if (item.isImage) {
+      psScript = '''
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+\$img = [System.Drawing.Image]::FromFile('$escapedSrc')
+[System.Windows.Forms.Clipboard]::SetImage(\$img)
+\$img.Dispose()
+Write-Output 'COPIED'
+''';
+    } else {
+      // Copy via a temp file with the original readable file name so pasting into WeChat/Explorer keeps the original name!
+      final tempDir =
+          Directory(p.join(Directory.systemTemp.path, 'tickflow_clip_files'));
+      if (!await tempDir.exists()) {
+        await tempDir.create(recursive: true);
+      }
+      final safeName = item.fileName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+      final namedCopy = File(p.join(tempDir.path, safeName));
+      await srcFile.copy(namedCopy.path);
+      final escapedNamed = namedCopy.path.replaceAll("'", "''");
+      psScript = '''
+Add-Type -AssemblyName System.Windows.Forms
+\$col = New-Object System.Collections.Specialized.StringCollection
+[void]\$col.Add('$escapedNamed')
+[System.Windows.Forms.Clipboard]::SetFileDropList(\$col)
+Write-Output 'COPIED'
+''';
+    }
+
+    try {
+      final res = await Process.run(
+        'powershell',
+        ['-NoProfile', '-Sta', '-WindowStyle', 'Hidden', '-Command', psScript],
+      );
+      return res.exitCode == 0 && res.stdout.toString().contains('COPIED');
+    } catch (_) {
+      return false;
+    }
+  }
 }

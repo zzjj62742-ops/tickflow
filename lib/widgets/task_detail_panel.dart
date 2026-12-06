@@ -178,6 +178,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
       final titles = <String>[];
       var initialIdx = 0;
 
+      final validItems = <AttachmentItem>[];
       for (final item in imageList) {
         final f =
             await AttachmentService.instance.getLocalFile(item.remoteName);
@@ -187,11 +188,13 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
           }
           files.add(f);
           titles.add(item.fileName);
+          validItems.add(item);
         }
       }
       if (files.isEmpty) {
         files.add(file);
         titles.add(att.fileName);
+        validItems.add(att);
       }
 
       if (mounted) {
@@ -201,6 +204,10 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
               files: files,
               titles: titles,
               initialIndex: initialIdx,
+              onCopy: Platform.isWindows
+                  ? (i) => _copyAttachment(validItems[i])
+                  : null,
+              onSave: (i) => _saveAttachment(validItems[i]),
             ),
           ),
         );
@@ -212,6 +219,35 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     if (result.type != ResultType.done && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('无法打开文件：${result.message}')),
+      );
+    }
+  }
+
+  Future<void> _copyAttachment(AttachmentItem att) async {
+    final ok =
+        await AttachmentService.instance.copyAttachmentToWindowsClipboard(att);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? '已复制「${att.fileName}」，可直接 Ctrl+V 粘贴到微信/文档'
+                : '复制失败，请确认附件已同步到本地',
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  Future<void> _saveAttachment(AttachmentItem att) async {
+    final saved = await AttachmentService.instance.saveAttachmentAs(att);
+    if (saved != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('已保存「${att.fileName}」'),
+          duration: const Duration(seconds: 2),
+        ),
       );
     }
   }
@@ -667,21 +703,72 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                                 Positioned(
                                   top: 6,
                                   right: 6,
-                                  child: GestureDetector(
-                                    onTap: () =>
-                                        widget.controller.deleteAttachment(img),
-                                    child: Container(
-                                      padding: const EdgeInsets.all(4),
-                                      decoration: const BoxDecoration(
-                                        color: Colors.black54,
-                                        shape: BoxShape.circle,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (Platform.isWindows)
+                                        GestureDetector(
+                                          onTap: () => _copyAttachment(img),
+                                          child: Tooltip(
+                                            message: '复制图片',
+                                            child: Container(
+                                              padding: const EdgeInsets.all(5),
+                                              margin: const EdgeInsets.only(
+                                                right: 5,
+                                              ),
+                                              decoration: const BoxDecoration(
+                                                color: Colors.black54,
+                                                shape: BoxShape.circle,
+                                              ),
+                                              child: const Icon(
+                                                Icons.copy_outlined,
+                                                size: 13,
+                                                color: Colors.white,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      GestureDetector(
+                                        onTap: () => _saveAttachment(img),
+                                        child: Tooltip(
+                                          message: '下载保存',
+                                          child: Container(
+                                            padding: const EdgeInsets.all(5),
+                                            margin: const EdgeInsets.only(
+                                              right: 5,
+                                            ),
+                                            decoration: const BoxDecoration(
+                                              color: Colors.black54,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: const Icon(
+                                              Icons.download_outlined,
+                                              size: 13,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ),
                                       ),
-                                      child: const Icon(
-                                        Icons.close,
-                                        size: 14,
-                                        color: Colors.white,
+                                      GestureDetector(
+                                        onTap: () => widget.controller
+                                            .deleteAttachment(img),
+                                        child: Tooltip(
+                                          message: '删除图片',
+                                          child: Container(
+                                            padding: const EdgeInsets.all(5),
+                                            decoration: const BoxDecoration(
+                                              color: Colors.black54,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: const Icon(
+                                              Icons.close,
+                                              size: 13,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ),
                                       ),
-                                    ),
+                                    ],
                                   ),
                                 ),
                               ],
@@ -749,10 +836,29 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
               ),
               subtitle: Text(att.formattedSize),
               onTap: () => _openAttachment(att),
-              trailing: IconButton(
-                tooltip: '删除附件',
-                icon: const Icon(Icons.delete_outline, size: 18),
-                onPressed: () => widget.controller.deleteAttachment(att),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (Platform.isWindows)
+                    IconButton(
+                      tooltip: '复制文件',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.copy_outlined, size: 18),
+                      onPressed: () => _copyAttachment(att),
+                    ),
+                  IconButton(
+                    tooltip: '下载保存',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.download_outlined, size: 18),
+                    onPressed: () => _saveAttachment(att),
+                  ),
+                  IconButton(
+                    tooltip: '删除附件',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    onPressed: () => widget.controller.deleteAttachment(att),
+                  ),
+                ],
               ),
             ),
           ),

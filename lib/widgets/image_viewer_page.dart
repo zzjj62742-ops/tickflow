@@ -7,12 +7,16 @@ class ImageViewerPage extends StatefulWidget {
   final List<File> files;
   final List<String> titles;
   final int initialIndex;
+  final Future<void> Function(int index)? onSave;
+  final Future<void> Function(int index)? onCopy;
 
   const ImageViewerPage({
     super.key,
     required this.files,
     required this.titles,
     this.initialIndex = 0,
+    this.onSave,
+    this.onCopy,
   });
 
   @override
@@ -81,6 +85,20 @@ class _ImageViewerPageState extends State<ImageViewerPage> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
+          actions: [
+            if (widget.onCopy != null)
+              IconButton(
+                tooltip: '复制图片',
+                icon: const Icon(Icons.copy_outlined),
+                onPressed: () => widget.onCopy!(_currentIndex),
+              ),
+            if (widget.onSave != null)
+              IconButton(
+                tooltip: '下载保存',
+                icon: const Icon(Icons.download_outlined),
+                onPressed: () => widget.onSave!(_currentIndex),
+              ),
+          ],
         ),
         body: Stack(
           children: [
