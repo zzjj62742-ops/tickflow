@@ -26,7 +26,11 @@ class ImageViewerDialog extends StatefulWidget {
 class _ImageViewerDialogState extends State<ImageViewerDialog> {
   late final PageController _pageCtrl;
   late int _currentIndex;
-  bool _isHovered = false;
+  bool _isImageHovered = false;
+  bool _isArrowHovered = false;
+
+  bool get _isDesktop =>
+      Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
   @override
   void initState() {
@@ -50,22 +54,50 @@ class _ImageViewerDialogState extends State<ImageViewerDialog> {
     );
   }
 
+  Widget _buildNavArrow({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onPressed,
+    required bool visible,
+  }) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _isArrowHovered = true),
+      onExit: (_) => setState(() => _isArrowHovered = false),
+      child: AnimatedOpacity(
+        opacity: visible ? 1.0 : 0.0,
+        duration: const Duration(milliseconds: 160),
+        child: IgnorePointer(
+          ignoring: !visible,
+          child: Container(
+            decoration: BoxDecoration(
+              color: Colors.black54,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white24),
+            ),
+            child: IconButton(
+              tooltip: tooltip,
+              icon: Icon(icon, size: 28, color: Colors.white),
+              onPressed: onPressed,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final total = widget.files.length;
-    final title = _currentIndex < widget.titles.length
-        ? widget.titles[_currentIndex]
-        : '图片预览';
     final screen = MediaQuery.of(context).size;
-    final dialogW = (screen.width * 0.72).clamp(320.0, 760.0);
-    final dialogH = (screen.height * 0.74).clamp(320.0, 540.0);
+    final maxImgW = (screen.width * 0.82).clamp(260.0, 1200.0);
+    final maxImgH = (screen.height * 0.78).clamp(240.0, 900.0);
+    final showArrows = !_isDesktop || _isImageHovered || _isArrowHovered;
 
     return Dialog(
-      insetPadding: const EdgeInsets.all(24),
-      backgroundColor: const Color(0xFF14161A),
+      insetPadding: EdgeInsets.zero,
+      backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      clipBehavior: Clip.antiAlias,
+      elevation: 0,
       child: Focus(
         autofocus: true,
         onKeyEvent: (_, event) {
@@ -85,157 +117,215 @@ class _ImageViewerDialogState extends State<ImageViewerDialog> {
           }
           return KeyEventResult.ignored;
         },
-        child: SizedBox(
-          width: dialogW,
-          height: dialogH,
+        child: SizedBox.expand(
           child: Stack(
             children: [
-              // Main image viewer with hover-reveal Copy button at bottom-right
+              // Full-screen PageView; tapping empty dark backdrop closes preview
               Positioned.fill(
-                top: 46,
-                child: MouseRegion(
-                  onEnter: (_) => setState(() => _isHovered = true),
-                  onExit: (_) => setState(() => _isHovered = false),
-                  child: Stack(
-                    children: [
-                      PageView.builder(
-                        controller: _pageCtrl,
-                        itemCount: total,
-                        onPageChanged: (i) => setState(() => _currentIndex = i),
-                        itemBuilder: (_, idx) {
-                          final file = widget.files[idx];
-                          return GestureDetector(
-                            onSecondaryTap:
-                                Platform.isWindows && widget.onCopy != null
-                                    ? () => widget.onCopy!(idx)
-                                    : null,
-                            onLongPress:
-                                !Platform.isWindows && widget.onSave != null
-                                    ? () => widget.onSave!(idx)
-                                    : null,
-                            child: Center(
-                              child: InteractiveViewer(
-                                minScale: 0.5,
-                                maxScale: 5.0,
-                                child: Image.file(
-                                  file,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (_, __, ___) => const Text(
-                                    '无法加载图片',
-                                    style: TextStyle(color: Colors.white70),
-                                  ),
+                child: PageView.builder(
+                  controller: _pageCtrl,
+                  itemCount: total,
+                  onPageChanged: (i) => setState(() => _currentIndex = i),
+                  itemBuilder: (_, idx) {
+                    final file = widget.files[idx];
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => Navigator.of(context).pop(),
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 48,
+                            vertical: 56,
+                          ),
+                          child: MouseRegion(
+                            onEnter: (_) =>
+                                setState(() => _isImageHovered = true),
+                            onExit: (_) =>
+                                setState(() => _isImageHovered = false),
+                            child: GestureDetector(
+                              // Consume tap on the image itself so it doesn't close
+                              onTap: () {},
+                              onSecondaryTap:
+                                  Platform.isWindows && widget.onCopy != null
+                                      ? () => widget.onCopy!(idx)
+                                      : null,
+                              onLongPress:
+                                  !Platform.isWindows && widget.onSave != null
+                                      ? () => widget.onSave!(idx)
+                                      : null,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: maxImgW,
+                                  maxHeight: maxImgH,
                                 ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                      if (Platform.isWindows && widget.onCopy != null)
-                        Positioned(
-                          right: 14,
-                          bottom: 14,
-                          child: AnimatedOpacity(
-                            opacity: _isHovered ? 1.0 : 0.0,
-                            duration: const Duration(milliseconds: 160),
-                            child: IgnorePointer(
-                              ignoring: !_isHovered,
-                              child: FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: Colors.black87,
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 10,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                ),
-                                onPressed: () => widget.onCopy!(_currentIndex),
-                                icon: const Icon(Icons.copy_outlined, size: 18),
-                                label: const Text(
-                                  '复制图片',
-                                  style: TextStyle(fontSize: 13),
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    Container(
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(12),
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: Colors.black54,
+                                            blurRadius: 28,
+                                            spreadRadius: 2,
+                                          ),
+                                        ],
+                                      ),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: InteractiveViewer(
+                                          minScale: 0.5,
+                                          maxScale: 5.0,
+                                          child: Image.file(
+                                            file,
+                                            fit: BoxFit.contain,
+                                            errorBuilder: (_, __, ___) =>
+                                                const Padding(
+                                              padding: EdgeInsets.all(24),
+                                              child: Text(
+                                                '无法加载图片',
+                                                style: TextStyle(
+                                                  color: Colors.white70,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    if (Platform.isWindows &&
+                                        widget.onCopy != null)
+                                      Positioned(
+                                        right: 12,
+                                        bottom: 12,
+                                        child: AnimatedOpacity(
+                                          opacity:
+                                              _isImageHovered ? 1.0 : 0.0,
+                                          duration:
+                                              const Duration(milliseconds: 160),
+                                          child: IgnorePointer(
+                                            ignoring: !_isImageHovered,
+                                            child: FilledButton.icon(
+                                              style: FilledButton.styleFrom(
+                                                backgroundColor: Colors.black87,
+                                                foregroundColor: Colors.white,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 14,
+                                                  vertical: 10,
+                                                ),
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                ),
+                                              ),
+                                              onPressed: () =>
+                                                  widget.onCopy!(idx),
+                                              icon: const Icon(
+                                                Icons.copy_outlined,
+                                                size: 18,
+                                              ),
+                                              label: const Text(
+                                                '复制图片',
+                                                style: TextStyle(fontSize: 13),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
                             ),
                           ),
                         ),
-                    ],
-                  ),
+                      ),
+                    );
+                  },
                 ),
               ),
 
-              // Top bar: Title on left, Close button (×) on top-right
+              // Floating circular close button at top-right
               Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 46,
-                child: Container(
-                  padding: const EdgeInsets.only(left: 16, right: 6),
-                  color: Colors.black38,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          total > 1
-                              ? '(${_currentIndex + 1}/$total) $title'
-                              : title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: '关闭 (Esc)',
-                        icon: const Icon(Icons.close, color: Colors.white),
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                    ],
+                top: 20,
+                right: 20,
+                child: SafeArea(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white24),
+                    ),
+                    child: IconButton(
+                      tooltip: '关闭 (Esc)',
+                      icon: const Icon(Icons.close, color: Colors.white),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
                   ),
                 ),
               ),
 
-              // Left / Right navigation arrows for multi-image
+              // Hover-reveal left/right arrows for multi-image
               if (total > 1 && _currentIndex > 0)
                 Positioned(
-                  left: 12,
-                  top: 46,
+                  left: 20,
+                  top: 0,
                   bottom: 0,
                   child: Center(
-                    child: IconButton.filled(
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.black54,
-                        foregroundColor: Colors.white,
-                      ),
+                    child: _buildNavArrow(
+                      icon: Icons.chevron_left,
                       tooltip: '上一张 (←)',
-                      icon: const Icon(Icons.chevron_left, size: 26),
                       onPressed: () => _goTo(_currentIndex - 1),
+                      visible: showArrows,
                     ),
                   ),
                 ),
               if (total > 1 && _currentIndex < total - 1)
                 Positioned(
-                  right: 12,
-                  top: 46,
+                  right: 20,
+                  top: 0,
                   bottom: 0,
                   child: Center(
-                    child: IconButton.filled(
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.black54,
-                        foregroundColor: Colors.white,
-                      ),
+                    child: _buildNavArrow(
+                      icon: Icons.chevron_right,
                       tooltip: '下一张 (→)',
-                      icon: const Icon(Icons.chevron_right, size: 26),
                       onPressed: () => _goTo(_currentIndex + 1),
+                      visible: showArrows,
                     ),
                   ),
                 ),
+
+              // Bottom-center page indicator pill
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 22,
+                child: IgnorePointer(
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Text(
+                        '${_currentIndex + 1} / $total',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
