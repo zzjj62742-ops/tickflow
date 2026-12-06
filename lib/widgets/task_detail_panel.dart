@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -33,6 +34,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
   late TextEditingController _titleCtrl;
   late TextEditingController _notesCtrl;
   final _subtaskCtrl = TextEditingController();
+  final _imageScrollCtrl = ScrollController();
   Timer? _saveDebounce;
   bool _isDraggingFile = false;
   bool _isPastingImage = false;
@@ -60,6 +62,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     _titleCtrl.dispose();
     _notesCtrl.dispose();
     _subtaskCtrl.dispose();
+    _imageScrollCtrl.dispose();
     super.dispose();
   }
 
@@ -155,7 +158,10 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     }
   }
 
-  Future<void> _openAttachment(AttachmentItem att) async {
+  Future<void> _openAttachment(
+    AttachmentItem att, {
+    List<AttachmentItem>? allImages,
+  }) async {
     final file = await AttachmentService.instance.getLocalFile(att.remoteName);
     if (!await file.exists()) {
       if (mounted) {
@@ -167,11 +173,38 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     }
 
     if (att.isImage && mounted) {
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => ImageViewerPage(file: file, title: att.fileName),
-        ),
-      );
+      final imageList = allImages ?? [att];
+      final files = <File>[];
+      final titles = <String>[];
+      var initialIdx = 0;
+
+      for (final item in imageList) {
+        final f =
+            await AttachmentService.instance.getLocalFile(item.remoteName);
+        if (await f.exists()) {
+          if (item.id == att.id) {
+            initialIdx = files.length;
+          }
+          files.add(f);
+          titles.add(item.fileName);
+        }
+      }
+      if (files.isEmpty) {
+        files.add(file);
+        titles.add(att.fileName);
+      }
+
+      if (mounted) {
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => ImageViewerPage(
+              files: files,
+              titles: titles,
+              initialIndex: initialIdx,
+            ),
+          ),
+        );
+      }
       return;
     }
 
@@ -181,6 +214,19 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
         SnackBar(content: Text('无法打开文件：${result.message}')),
       );
     }
+  }
+
+  void _scrollImageStrip(double delta) {
+    if (!_imageScrollCtrl.hasClients) return;
+    final target = (_imageScrollCtrl.offset + delta).clamp(
+      0.0,
+      _imageScrollCtrl.position.maxScrollExtent,
+    );
+    _imageScrollCtrl.animateTo(
+      target,
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOut,
+    );
   }
 
   Future<void> _confirmDeleteTask() async {
@@ -542,62 +588,150 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
           ),
 
         if (images.isNotEmpty) ...[
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 120,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
-            ),
-            itemCount: images.length,
-            itemBuilder: (_, idx) {
-              final img = images[idx];
-              return FutureBuilder<File>(
-                future: AttachmentService.instance.getLocalFile(img.remoteName),
-                builder: (_, snap) {
-                  final file = snap.data;
-                  return Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      GestureDetector(
-                        onTap: () => _openAttachment(img),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: file != null && file.existsSync()
-                              ? Image.file(file, fit: BoxFit.cover)
-                              : Container(
-                                  color: cs.surfaceContainerHighest,
-                                  child: const Center(
-                                    child: Icon(Icons.cloud_download_outlined),
+          SizedBox(
+            height: 220,
+            child: Stack(
+              children: [
+                ScrollConfiguration(
+                  behavior: ScrollConfiguration.of(context).copyWith(
+                    dragDevices: {
+                      PointerDeviceKind.touch,
+                      PointerDeviceKind.mouse,
+                      PointerDeviceKind.trackpad,
+                    },
+                  ),
+                  child: ListView.separated(
+                    controller: _imageScrollCtrl,
+                    scrollDirection: Axis.horizontal,
+                    itemCount: images.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 10),
+                    itemBuilder: (_, idx) {
+                      final img = images[idx];
+                      return FutureBuilder<File>(
+                        future: AttachmentService.instance
+                            .getLocalFile(img.remoteName),
+                        builder: (_, snap) {
+                          final file = snap.data;
+                          return SizedBox(
+                            width: 280,
+                            height: 220,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                GestureDetector(
+                                  onTap: () => _openAttachment(
+                                    img,
+                                    allImages: images,
+                                  ),
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: cs.surfaceContainerHighest
+                                          .withAlpha(110),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: cs.outlineVariant.withAlpha(140),
+                                      ),
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: file != null && file.existsSync()
+                                        ? Image.file(file, fit: BoxFit.contain)
+                                        : const Center(
+                                            child: Icon(
+                                              Icons.cloud_download_outlined,
+                                            ),
+                                          ),
                                   ),
                                 ),
-                        ),
-                      ),
-                      Positioned(
-                        top: 4,
-                        right: 4,
-                        child: GestureDetector(
-                          onTap: () => widget.controller.deleteAttachment(img),
-                          child: Container(
-                            padding: const EdgeInsets.all(3),
-                            decoration: const BoxDecoration(
-                              color: Colors.black54,
-                              shape: BoxShape.circle,
+                                if (images.length > 1)
+                                  Positioned(
+                                    left: 8,
+                                    bottom: 8,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black54,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Text(
+                                        '${idx + 1}/${images.length}',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                Positioned(
+                                  top: 6,
+                                  right: 6,
+                                  child: GestureDetector(
+                                    onTap: () =>
+                                        widget.controller.deleteAttachment(img),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(4),
+                                      decoration: const BoxDecoration(
+                                        color: Colors.black54,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(
+                                        Icons.close,
+                                        size: 14,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                            child: const Icon(
-                              Icons.close,
-                              size: 14,
-                              color: Colors.white,
-                            ),
-                          ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+                if (images.length > 1) ...[
+                  Positioned(
+                    left: 4,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(
+                      child: IconButton.filled(
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.black45,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(32, 32),
+                          padding: EdgeInsets.zero,
                         ),
+                        tooltip: '向左滑动',
+                        icon: const Icon(Icons.chevron_left, size: 22),
+                        onPressed: () => _scrollImageStrip(-290),
                       ),
-                    ],
-                  );
-                },
-              );
-            },
+                    ),
+                  ),
+                  Positioned(
+                    right: 4,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(
+                      child: IconButton.filled(
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.black45,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(32, 32),
+                          padding: EdgeInsets.zero,
+                        ),
+                        tooltip: '向右滑动',
+                        icon: const Icon(Icons.chevron_right, size: 22),
+                        onPressed: () => _scrollImageStrip(290),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
           const SizedBox(height: 10),
         ],
