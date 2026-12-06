@@ -97,6 +97,7 @@ class TaskItem {
   final DateTime? completedAt;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final bool isPinned;
   final bool isTrashed;
   final bool isDeleted;
 
@@ -113,6 +114,7 @@ class TaskItem {
     this.completedAt,
     required this.createdAt,
     required this.updatedAt,
+    this.isPinned = false,
     this.isTrashed = false,
     this.isDeleted = false,
   });
@@ -148,6 +150,7 @@ class TaskItem {
     bool clearCompletedAt = false,
     DateTime? createdAt,
     DateTime? updatedAt,
+    bool? isPinned,
     bool? isTrashed,
     bool? isDeleted,
   }) {
@@ -164,6 +167,7 @@ class TaskItem {
       completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      isPinned: isPinned ?? this.isPinned,
       isTrashed: isTrashed ?? this.isTrashed,
       isDeleted: isDeleted ?? this.isDeleted,
     );
@@ -183,6 +187,7 @@ class TaskItem {
       'completed_at': completedAt?.toUtc().millisecondsSinceEpoch,
       'created_at': createdAt.toUtc().millisecondsSinceEpoch,
       'updated_at': updatedAt.toUtc().millisecondsSinceEpoch,
+      'is_pinned': isPinned ? 1 : 0,
       'is_trashed': isTrashed ? 1 : 0,
       'is_deleted': isDeleted ? 1 : 0,
     };
@@ -223,6 +228,7 @@ class TaskItem {
         map['updated_at'] as int,
         isUtc: true,
       ),
+      isPinned: (map['is_pinned'] as int? ?? 0) == 1,
       isTrashed: (map['is_trashed'] as int? ?? 0) == 1,
       isDeleted: (map['is_deleted'] as int? ?? 0) == 1,
     );
@@ -241,6 +247,7 @@ class TaskItem {
         'completedAt': completedAt?.toUtc().millisecondsSinceEpoch,
         'createdAt': createdAt.toUtc().millisecondsSinceEpoch,
         'updatedAt': updatedAt.toUtc().millisecondsSinceEpoch,
+        'isPinned': isPinned,
         'isTrashed': isTrashed,
         'isDeleted': isDeleted,
       };
@@ -280,6 +287,7 @@ class TaskItem {
         json['updatedAt'] as int,
         isUtc: true,
       ),
+      isPinned: json['isPinned'] as bool? ?? false,
       isTrashed: json['isTrashed'] as bool? ?? false,
       isDeleted: json['isDeleted'] as bool? ?? false,
     );

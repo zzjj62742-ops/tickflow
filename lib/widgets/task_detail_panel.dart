@@ -388,6 +388,16 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                 ),
               ),
             ),
+            if (!task.isTrashed)
+              IconButton(
+                tooltip: task.isPinned ? '取消置顶' : '置顶任务',
+                icon: Icon(
+                  task.isPinned ? Icons.push_pin : Icons.push_pin_outlined,
+                  size: 20,
+                  color: task.isPinned ? cs.primary : cs.onSurface.withAlpha(160),
+                ),
+                onPressed: () => widget.controller.toggleTaskPinned(task),
+              ),
             if (task.isTrashed)
               IconButton(
                 tooltip: '从垃圾桶恢复',

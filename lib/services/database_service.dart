@@ -64,6 +64,7 @@ class DatabaseService {
           completed_at INTEGER,
           created_at INTEGER NOT NULL,
           updated_at INTEGER NOT NULL,
+          is_pinned INTEGER NOT NULL DEFAULT 0,
           is_trashed INTEGER NOT NULL DEFAULT 0,
           is_deleted INTEGER NOT NULL DEFAULT 0
         )
@@ -136,13 +137,20 @@ class DatabaseService {
           );
         } catch (_) {}
       }
+      if (oldVersion < 3) {
+        try {
+          await db.execute(
+            'ALTER TABLE tasks ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0',
+          );
+        } catch (_) {}
+      }
     }
 
     if (isDesktop) {
       return databaseFactory.openDatabase(
         dbPath,
         options: OpenDatabaseOptions(
-          version: 2,
+          version: 3,
           onCreate: onCreate,
           onUpgrade: onUpgrade,
         ),
@@ -151,7 +159,7 @@ class DatabaseService {
 
     return openDatabase(
       dbPath,
-      version: 2,
+      version: 3,
       onCreate: onCreate,
       onUpgrade: onUpgrade,
     );

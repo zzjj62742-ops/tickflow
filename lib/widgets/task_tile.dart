@@ -115,17 +115,32 @@ class TaskTile extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        task.title,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          decoration: task.isCompleted
-                              ? TextDecoration.lineThrough
-                              : null,
-                          color: task.isCompleted
-                              ? cs.onSurface.withAlpha(110)
-                              : cs.onSurface,
-                          fontWeight: FontWeight.w500,
-                        ),
+                      Row(
+                        children: [
+                          if (task.isPinned)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 5),
+                              child: Icon(
+                                Icons.push_pin,
+                                size: 14,
+                                color: cs.primary,
+                              ),
+                            ),
+                          Expanded(
+                            child: Text(
+                              task.title,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                decoration: task.isCompleted
+                                    ? TextDecoration.lineThrough
+                                    : null,
+                                color: task.isCompleted
+                                    ? cs.onSurface.withAlpha(110)
+                                    : cs.onSurface,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       if (task.notes.trim().isNotEmpty) ...[
                         const SizedBox(height: 2),

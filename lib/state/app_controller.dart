@@ -172,6 +172,9 @@ class AppController extends ChangeNotifier {
       if (a.isCompleted != b.isCompleted) {
         return a.isCompleted ? 1 : -1;
       }
+      if (a.isPinned != b.isPinned) {
+        return a.isPinned ? -1 : 1;
+      }
       if (a.priority.value != b.priority.value) {
         return b.priority.value.compareTo(a.priority.value);
       }
@@ -350,6 +353,10 @@ class AppController extends ChangeNotifier {
     await _reloadFromDb();
     notifyListeners();
     _scheduleAutoSync();
+  }
+
+  Future<void> toggleTaskPinned(TaskItem task) async {
+    await updateTask(task.copyWith(isPinned: !task.isPinned));
   }
 
   Future<void> toggleTaskCompleted(TaskItem task) async {
