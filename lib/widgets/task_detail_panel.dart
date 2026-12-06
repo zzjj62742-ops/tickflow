@@ -932,20 +932,27 @@ class _HoverableImageCardState extends State<_HoverableImageCard> {
             Positioned(
               top: 6,
               right: 6,
-              child: GestureDetector(
-                onTap: widget.onDelete,
-                child: Tooltip(
-                  message: '删除图片',
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: const BoxDecoration(
-                      color: Colors.black54,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.close,
-                      size: 14,
-                      color: Colors.white,
+              child: AnimatedOpacity(
+                opacity: (!Platform.isWindows || _hovered) ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 150),
+                child: IgnorePointer(
+                  ignoring: Platform.isWindows && !_hovered,
+                  child: GestureDetector(
+                    onTap: widget.onDelete,
+                    child: Tooltip(
+                      message: '删除图片',
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: const BoxDecoration(
+                          color: Colors.black54,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.close,
+                          size: 14,
+                          color: Colors.white,
+                        ),
+                      ),
                     ),
                   ),
                 ),
