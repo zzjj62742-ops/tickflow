@@ -194,6 +194,47 @@ class _ImageViewerDialogState extends State<ImageViewerDialog> {
                                         ),
                                       ),
                                     ),
+                                    // Hover-reveal close button at image top-right
+                                    Positioned(
+                                      top: 10,
+                                      right: 10,
+                                      child: AnimatedOpacity(
+                                        opacity:
+                                            (!_isDesktop || _isImageHovered)
+                                                ? 1.0
+                                                : 0.0,
+                                        duration:
+                                            const Duration(milliseconds: 160),
+                                        child: IgnorePointer(
+                                          ignoring:
+                                              _isDesktop && !_isImageHovered,
+                                          child: Container(
+                                            decoration: BoxDecoration(
+                                              color: Colors.black54,
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: Colors.white24,
+                                              ),
+                                            ),
+                                            child: IconButton(
+                                              tooltip: '关闭 (Esc)',
+                                              constraints: const BoxConstraints(
+                                                minWidth: 36,
+                                                minHeight: 36,
+                                              ),
+                                              padding: const EdgeInsets.all(6),
+                                              icon: const Icon(
+                                                Icons.close,
+                                                size: 20,
+                                                color: Colors.white,
+                                              ),
+                                              onPressed: () =>
+                                                  Navigator.of(context).pop(),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                     if (Platform.isWindows &&
                                         widget.onCopy != null)
                                       Positioned(
@@ -243,26 +284,6 @@ class _ImageViewerDialogState extends State<ImageViewerDialog> {
                       ),
                     );
                   },
-                ),
-              ),
-
-              // Floating circular close button at top-right
-              Positioned(
-                top: 20,
-                right: 20,
-                child: SafeArea(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.black54,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white24),
-                    ),
-                    child: IconButton(
-                      tooltip: '关闭 (Esc)',
-                      icon: const Icon(Icons.close, color: Colors.white),
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ),
                 ),
               ),
 

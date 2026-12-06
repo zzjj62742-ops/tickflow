@@ -34,7 +34,8 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
   late TextEditingController _titleCtrl;
   late TextEditingController _notesCtrl;
   final _subtaskCtrl = TextEditingController();
-  final _imageScrollCtrl = ScrollController();
+  final _imagePageCtrl = PageController();
+  int _currentImageIndex = 0;
   Timer? _saveDebounce;
   bool _isDraggingFile = false;
   bool _isPastingImage = false;
@@ -53,6 +54,10 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
       _saveDebounce?.cancel();
       _titleCtrl.text = widget.task.title;
       _notesCtrl.text = widget.task.notes;
+      _currentImageIndex = 0;
+      if (_imagePageCtrl.hasClients) {
+        _imagePageCtrl.jumpToPage(0);
+      }
     }
   }
 
@@ -62,7 +67,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     _titleCtrl.dispose();
     _notesCtrl.dispose();
     _subtaskCtrl.dispose();
-    _imageScrollCtrl.dispose();
+    _imagePageCtrl.dispose();
     super.dispose();
   }
 
@@ -252,15 +257,12 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     }
   }
 
-  void _scrollImageStrip(double delta) {
-    if (!_imageScrollCtrl.hasClients) return;
-    final target = (_imageScrollCtrl.offset + delta).clamp(
-      0.0,
-      _imageScrollCtrl.position.maxScrollExtent,
-    );
-    _imageScrollCtrl.animateTo(
+  void _goToImagePage(int index, int total) {
+    if (!_imagePageCtrl.hasClients) return;
+    final target = index.clamp(0, total - 1);
+    _imagePageCtrl.animateToPage(
       target,
-      duration: const Duration(milliseconds: 240),
+      duration: const Duration(milliseconds: 220),
       curve: Curves.easeOut,
     );
   }
@@ -634,92 +636,126 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
           ),
 
         if (images.isNotEmpty) ...[
-          SizedBox(
-            height: 220,
-            child: Stack(
-              children: [
-                ScrollConfiguration(
-                  behavior: ScrollConfiguration.of(context).copyWith(
-                    dragDevices: {
-                      PointerDeviceKind.touch,
-                      PointerDeviceKind.mouse,
-                      PointerDeviceKind.trackpad,
-                    },
-                  ),
-                  child: ListView.separated(
-                    controller: _imageScrollCtrl,
-                    scrollDirection: Axis.horizontal,
-                    itemCount: images.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 10),
-                    itemBuilder: (_, idx) {
-                      final img = images[idx];
-                      return FutureBuilder<File>(
-                        future: AttachmentService.instance
-                            .getLocalFile(img.remoteName),
-                        builder: (_, snap) {
-                          return _HoverableImageCard(
-                            file: snap.data,
-                            indexLabel: images.length > 1
-                                ? '${idx + 1}/${images.length}'
-                                : null,
-                            onTap: () => _openAttachment(
-                              img,
-                              allImages: images,
+          Builder(
+            builder: (context) {
+              final safeIdx = _currentImageIndex.clamp(0, images.length - 1);
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: 220,
+                    child: Stack(
+                      children: [
+                        ScrollConfiguration(
+                          behavior: ScrollConfiguration.of(context).copyWith(
+                            dragDevices: {
+                              PointerDeviceKind.touch,
+                              PointerDeviceKind.mouse,
+                              PointerDeviceKind.trackpad,
+                            },
+                          ),
+                          child: PageView.builder(
+                            controller: _imagePageCtrl,
+                            itemCount: images.length,
+                            onPageChanged: (i) =>
+                                setState(() => _currentImageIndex = i),
+                            itemBuilder: (_, idx) {
+                              final img = images[idx];
+                              return Center(
+                                child: FutureBuilder<File>(
+                                  future: AttachmentService.instance
+                                      .getLocalFile(img.remoteName),
+                                  builder: (_, snap) {
+                                    return _HoverableImageCard(
+                                      file: snap.data,
+                                      onTap: () => _openAttachment(
+                                        img,
+                                        allImages: images,
+                                      ),
+                                      onCopy: Platform.isWindows
+                                          ? () => _copyAttachment(img)
+                                          : null,
+                                      onSave: !Platform.isWindows
+                                          ? () => _saveAttachment(img)
+                                          : null,
+                                      onDelete: () => widget.controller
+                                          .deleteAttachment(img),
+                                    );
+                                  },
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        if (images.length > 1 && safeIdx > 0)
+                          Positioned(
+                            left: 4,
+                            top: 0,
+                            bottom: 0,
+                            child: Center(
+                              child: IconButton.filled(
+                                style: IconButton.styleFrom(
+                                  backgroundColor: Colors.black45,
+                                  foregroundColor: Colors.white,
+                                  minimumSize: const Size(32, 32),
+                                  padding: EdgeInsets.zero,
+                                ),
+                                tooltip: '上一张',
+                                icon: const Icon(Icons.chevron_left, size: 22),
+                                onPressed: () =>
+                                    _goToImagePage(safeIdx - 1, images.length),
+                              ),
                             ),
-                            onCopy: Platform.isWindows
-                                ? () => _copyAttachment(img)
-                                : null,
-                            onSave: !Platform.isWindows
-                                ? () => _saveAttachment(img)
-                                : null,
-                            onDelete: () =>
-                                widget.controller.deleteAttachment(img),
-                          );
-                        },
-                      );
-                    },
-                  ),
-                ),
-                if (images.length > 1) ...[
-                  Positioned(
-                    left: 4,
-                    top: 0,
-                    bottom: 0,
-                    child: Center(
-                      child: IconButton.filled(
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.black45,
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size(32, 32),
-                          padding: EdgeInsets.zero,
-                        ),
-                        tooltip: '向左滑动',
-                        icon: const Icon(Icons.chevron_left, size: 22),
-                        onPressed: () => _scrollImageStrip(-290),
-                      ),
+                          ),
+                        if (images.length > 1 && safeIdx < images.length - 1)
+                          Positioned(
+                            right: 4,
+                            top: 0,
+                            bottom: 0,
+                            child: Center(
+                              child: IconButton.filled(
+                                style: IconButton.styleFrom(
+                                  backgroundColor: Colors.black45,
+                                  foregroundColor: Colors.white,
+                                  minimumSize: const Size(32, 32),
+                                  padding: EdgeInsets.zero,
+                                ),
+                                tooltip: '下一张',
+                                icon: const Icon(Icons.chevron_right, size: 22),
+                                onPressed: () =>
+                                    _goToImagePage(safeIdx + 1, images.length),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  Positioned(
-                    right: 4,
-                    top: 0,
-                    bottom: 0,
-                    child: Center(
-                      child: IconButton.filled(
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.black45,
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size(32, 32),
-                          padding: EdgeInsets.zero,
+                  if (images.length > 1) ...[
+                    const SizedBox(height: 6),
+                    Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 2,
                         ),
-                        tooltip: '向右滑动',
-                        icon: const Icon(Icons.chevron_right, size: 22),
-                        onPressed: () => _scrollImageStrip(290),
+                        decoration: BoxDecoration(
+                          color: cs.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          '${safeIdx + 1} / ${images.length}',
+                          style: TextStyle(
+                            color: cs.onSurfaceVariant,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
-            ),
+              );
+            },
           ),
           const SizedBox(height: 10),
         ],
@@ -854,7 +890,6 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
 
 class _HoverableImageCard extends StatefulWidget {
   final File? file;
-  final String? indexLabel;
   final VoidCallback onTap;
   final VoidCallback? onCopy;
   final VoidCallback? onSave;
@@ -862,7 +897,6 @@ class _HoverableImageCard extends StatefulWidget {
 
   const _HoverableImageCard({
     required this.file,
-    required this.indexLabel,
     required this.onTap,
     this.onCopy,
     this.onSave,
@@ -910,25 +944,6 @@ class _HoverableImageCardState extends State<_HoverableImageCard> {
                       ),
               ),
             ),
-            if (widget.indexLabel != null)
-              Positioned(
-                left: 8,
-                bottom: 8,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black54,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    widget.indexLabel!,
-                    style: const TextStyle(color: Colors.white, fontSize: 11),
-                  ),
-                ),
-              ),
             Positioned(
               top: 6,
               right: 6,
