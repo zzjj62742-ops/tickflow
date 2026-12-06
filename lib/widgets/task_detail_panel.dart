@@ -647,90 +647,23 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                         future: AttachmentService.instance
                             .getLocalFile(img.remoteName),
                         builder: (_, snap) {
-                          final file = snap.data;
-                          return SizedBox(
-                            width: 280,
-                            height: 220,
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                GestureDetector(
-                                  onTap: () => _openAttachment(
-                                    img,
-                                    allImages: images,
-                                  ),
-                                  onSecondaryTap: Platform.isWindows
-                                      ? () => _copyAttachment(img)
-                                      : null,
-                                  onLongPress: !Platform.isWindows
-                                      ? () => _saveAttachment(img)
-                                      : null,
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color: cs.surfaceContainerHighest
-                                          .withAlpha(110),
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: cs.outlineVariant.withAlpha(140),
-                                      ),
-                                    ),
-                                    clipBehavior: Clip.antiAlias,
-                                    child: file != null && file.existsSync()
-                                        ? Image.file(file, fit: BoxFit.contain)
-                                        : const Center(
-                                            child: Icon(
-                                              Icons.cloud_download_outlined,
-                                            ),
-                                          ),
-                                  ),
-                                ),
-                                if (images.length > 1)
-                                  Positioned(
-                                    left: 8,
-                                    bottom: 8,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 7,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Colors.black54,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Text(
-                                        '${idx + 1}/${images.length}',
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 11,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                Positioned(
-                                  top: 6,
-                                  right: 6,
-                                  child: GestureDetector(
-                                    onTap: () =>
-                                        widget.controller.deleteAttachment(img),
-                                    child: Tooltip(
-                                      message: '删除图片',
-                                      child: Container(
-                                        padding: const EdgeInsets.all(4),
-                                        decoration: const BoxDecoration(
-                                          color: Colors.black54,
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: const Icon(
-                                          Icons.close,
-                                          size: 14,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
+                          return _HoverableImageCard(
+                            file: snap.data,
+                            indexLabel: images.length > 1
+                                ? '${idx + 1}/${images.length}'
+                                : null,
+                            onTap: () => _openAttachment(
+                              img,
+                              allImages: images,
                             ),
+                            onCopy: Platform.isWindows
+                                ? () => _copyAttachment(img)
+                                : null,
+                            onSave: !Platform.isWindows
+                                ? () => _saveAttachment(img)
+                                : null,
+                            onDelete: () =>
+                                widget.controller.deleteAttachment(img),
                           );
                         },
                       );
@@ -905,6 +838,157 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
         border: Border(left: BorderSide(color: cs.outlineVariant)),
       ),
       child: wrappedBody,
+    );
+  }
+}
+
+class _HoverableImageCard extends StatefulWidget {
+  final File? file;
+  final String? indexLabel;
+  final VoidCallback onTap;
+  final VoidCallback? onCopy;
+  final VoidCallback? onSave;
+  final VoidCallback onDelete;
+
+  const _HoverableImageCard({
+    required this.file,
+    required this.indexLabel,
+    required this.onTap,
+    this.onCopy,
+    this.onSave,
+    required this.onDelete,
+  });
+
+  @override
+  State<_HoverableImageCard> createState() => _HoverableImageCardState();
+}
+
+class _HoverableImageCardState extends State<_HoverableImageCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final file = widget.file;
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: SizedBox(
+        width: 280,
+        height: 220,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            GestureDetector(
+              onTap: widget.onTap,
+              onSecondaryTap: widget.onCopy,
+              onLongPress: widget.onSave,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHighest.withAlpha(110),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: cs.outlineVariant.withAlpha(140),
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: file != null && file.existsSync()
+                    ? Image.file(file, fit: BoxFit.contain)
+                    : const Center(
+                        child: Icon(Icons.cloud_download_outlined),
+                      ),
+              ),
+            ),
+            if (widget.indexLabel != null)
+              Positioned(
+                left: 8,
+                bottom: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    widget.indexLabel!,
+                    style: const TextStyle(color: Colors.white, fontSize: 11),
+                  ),
+                ),
+              ),
+            Positioned(
+              top: 6,
+              right: 6,
+              child: GestureDetector(
+                onTap: widget.onDelete,
+                child: Tooltip(
+                  message: '删除图片',
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(
+                      color: Colors.black54,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.close,
+                      size: 14,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (widget.onCopy != null)
+              Positioned(
+                right: 8,
+                bottom: 8,
+                child: AnimatedOpacity(
+                  opacity: _hovered ? 1.0 : 0.0,
+                  duration: const Duration(milliseconds: 150),
+                  child: IgnorePointer(
+                    ignoring: !_hovered,
+                    child: Material(
+                      color: Colors.black87,
+                      borderRadius: BorderRadius.circular(8),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: widget.onCopy,
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 7,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.copy_outlined,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                              SizedBox(width: 4),
+                              Text(
+                                '复制',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
