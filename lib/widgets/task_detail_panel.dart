@@ -198,17 +198,17 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
       }
 
       if (mounted) {
-        await Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => ImageViewerPage(
-              files: files,
-              titles: titles,
-              initialIndex: initialIdx,
-              onCopy: Platform.isWindows
-                  ? (i) => _copyAttachment(validItems[i])
-                  : null,
-              onSave: (i) => _saveAttachment(validItems[i]),
-            ),
+        await showDialog<void>(
+          context: context,
+          barrierColor: Colors.black87,
+          builder: (_) => ImageViewerDialog(
+            files: files,
+            titles: titles,
+            initialIndex: initialIdx,
+            onCopy: Platform.isWindows
+                ? (i) => _copyAttachment(validItems[i])
+                : null,
+            onSave: (i) => _saveAttachment(validItems[i]),
           ),
         );
       }
@@ -659,6 +659,12 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                                     img,
                                     allImages: images,
                                   ),
+                                  onSecondaryTap: Platform.isWindows
+                                      ? () => _copyAttachment(img)
+                                      : null,
+                                  onLongPress: !Platform.isWindows
+                                      ? () => _saveAttachment(img)
+                                      : null,
                                   child: Container(
                                     decoration: BoxDecoration(
                                       color: cs.surfaceContainerHighest
@@ -703,72 +709,24 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                                 Positioned(
                                   top: 6,
                                   right: 6,
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (Platform.isWindows)
-                                        GestureDetector(
-                                          onTap: () => _copyAttachment(img),
-                                          child: Tooltip(
-                                            message: '复制图片',
-                                            child: Container(
-                                              padding: const EdgeInsets.all(5),
-                                              margin: const EdgeInsets.only(
-                                                right: 5,
-                                              ),
-                                              decoration: const BoxDecoration(
-                                                color: Colors.black54,
-                                                shape: BoxShape.circle,
-                                              ),
-                                              child: const Icon(
-                                                Icons.copy_outlined,
-                                                size: 13,
-                                                color: Colors.white,
-                                              ),
-                                            ),
-                                          ),
+                                  child: GestureDetector(
+                                    onTap: () =>
+                                        widget.controller.deleteAttachment(img),
+                                    child: Tooltip(
+                                      message: '删除图片',
+                                      child: Container(
+                                        padding: const EdgeInsets.all(4),
+                                        decoration: const BoxDecoration(
+                                          color: Colors.black54,
+                                          shape: BoxShape.circle,
                                         ),
-                                      GestureDetector(
-                                        onTap: () => _saveAttachment(img),
-                                        child: Tooltip(
-                                          message: '下载保存',
-                                          child: Container(
-                                            padding: const EdgeInsets.all(5),
-                                            margin: const EdgeInsets.only(
-                                              right: 5,
-                                            ),
-                                            decoration: const BoxDecoration(
-                                              color: Colors.black54,
-                                              shape: BoxShape.circle,
-                                            ),
-                                            child: const Icon(
-                                              Icons.download_outlined,
-                                              size: 13,
-                                              color: Colors.white,
-                                            ),
-                                          ),
+                                        child: const Icon(
+                                          Icons.close,
+                                          size: 14,
+                                          color: Colors.white,
                                         ),
                                       ),
-                                      GestureDetector(
-                                        onTap: () => widget.controller
-                                            .deleteAttachment(img),
-                                        child: Tooltip(
-                                          message: '删除图片',
-                                          child: Container(
-                                            padding: const EdgeInsets.all(5),
-                                            decoration: const BoxDecoration(
-                                              color: Colors.black54,
-                                              shape: BoxShape.circle,
-                                            ),
-                                            child: const Icon(
-                                              Icons.close,
-                                              size: 13,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                                    ),
                                   ),
                                 ),
                               ],
@@ -824,41 +782,34 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
         ],
 
         ...files.map(
-          (att) => Card(
-            margin: const EdgeInsets.only(bottom: 6),
-            child: ListTile(
-              dense: true,
-              leading: Icon(Icons.insert_drive_file_outlined, color: cs.primary),
-              title: Text(
-                att.fileName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(att.formattedSize),
-              onTap: () => _openAttachment(att),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (Platform.isWindows)
-                    IconButton(
-                      tooltip: '复制文件',
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.copy_outlined, size: 18),
-                      onPressed: () => _copyAttachment(att),
-                    ),
-                  IconButton(
-                    tooltip: '下载保存',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.download_outlined, size: 18),
-                    onPressed: () => _saveAttachment(att),
-                  ),
-                  IconButton(
-                    tooltip: '删除附件',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.delete_outline, size: 18),
-                    onPressed: () => widget.controller.deleteAttachment(att),
-                  ),
-                ],
+          (att) => GestureDetector(
+            onSecondaryTap:
+                Platform.isWindows ? () => _copyAttachment(att) : null,
+            child: Card(
+              margin: const EdgeInsets.only(bottom: 6),
+              child: ListTile(
+                dense: true,
+                leading:
+                    Icon(Icons.insert_drive_file_outlined, color: cs.primary),
+                title: Text(
+                  att.fileName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  Platform.isWindows
+                      ? '${att.formattedSize} · 右键复制'
+                      : '${att.formattedSize} · 长按保存',
+                ),
+                onTap: () => _openAttachment(att),
+                onLongPress:
+                    !Platform.isWindows ? () => _saveAttachment(att) : null,
+                trailing: IconButton(
+                  tooltip: '删除附件',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  onPressed: () => widget.controller.deleteAttachment(att),
+                ),
               ),
             ),
           ),
