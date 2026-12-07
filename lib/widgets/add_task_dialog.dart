@@ -318,13 +318,10 @@ if ([System.Windows.Forms.Clipboard]::ContainsImage()) {
                       value: l.id,
                       child: Row(
                         children: [
-                          Container(
-                            width: 10,
-                            height: 10,
-                            decoration: BoxDecoration(
-                              color: l.color,
-                              shape: BoxShape.circle,
-                            ),
+                          Icon(
+                            Icons.folder_rounded,
+                            size: 16,
+                            color: l.color,
                           ),
                           const SizedBox(width: 8),
                           Text(l.name),

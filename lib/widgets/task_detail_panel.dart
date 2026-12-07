@@ -329,13 +329,10 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Container(
-                              width: 9,
-                              height: 9,
-                              decoration: BoxDecoration(
-                                color: l.color,
-                                shape: BoxShape.circle,
-                              ),
+                            Icon(
+                              Icons.folder_rounded,
+                              size: 16,
+                              color: l.color,
                             ),
                             const SizedBox(width: 6),
                             Text(l.name, style: const TextStyle(fontSize: 13)),

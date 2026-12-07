@@ -147,17 +147,14 @@ class TaskTile extends StatelessWidget {
                           // Column 1: List name (leftmost, aligned vertically)
                           if (list != null)
                             SizedBox(
-                              width: 66,
+                              width: 72,
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Container(
-                                    width: 7,
-                                    height: 7,
-                                    decoration: BoxDecoration(
-                                      color: list!.color,
-                                      shape: BoxShape.circle,
-                                    ),
+                                  Icon(
+                                    Icons.folder_rounded,
+                                    size: 13,
+                                    color: list!.color,
                                   ),
                                   const SizedBox(width: 4),
                                   Flexible(

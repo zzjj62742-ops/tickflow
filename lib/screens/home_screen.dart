@@ -462,7 +462,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       .where((l) => l.id == TaskList.inboxId)
                       .map(
                         (list) => navItem(
-                          icon: Icons.list_rounded,
+                          icon: Icons.folder_rounded,
                           iconColor: list.color,
                           label: list.name,
                           count: ctrl.countForList(list.id),
@@ -495,7 +495,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         itemBuilder: (_, idx) {
                           final list = customLists[idx];
                           final itemWidget = navItem(
-                            icon: Icons.list_rounded,
+                            icon: Icons.folder_rounded,
                             iconColor: list.color,
                             label: list.name,
                             count: ctrl.countForList(list.id),
