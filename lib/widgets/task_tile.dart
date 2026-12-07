@@ -13,6 +13,7 @@ class TaskTile extends StatelessWidget {
   final bool isSelected;
   final bool isMultiSelectMode;
   final bool isCheckedForBatch;
+  final bool showCompleteButton;
   final VoidCallback onToggle;
   final VoidCallback onTap;
 
@@ -26,6 +27,7 @@ class TaskTile extends StatelessWidget {
     required this.isSelected,
     this.isMultiSelectMode = false,
     this.isCheckedForBatch = false,
+    this.showCompleteButton = true,
     required this.onToggle,
     required this.onTap,
   });
@@ -257,7 +259,7 @@ class TaskTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (!isMultiSelectMode)
+                if (!isMultiSelectMode && showCompleteButton)
                   Padding(
                     padding: const EdgeInsets.only(left: 10),
                     child: _CompleteCheckBox(

@@ -240,6 +240,7 @@ class _CalendarViewState extends State<CalendarView> {
                                       subs.where((s) => s.isCompleted).length,
                                   attachmentCount: atts.length,
                                   isSelected: false,
+                                  showCompleteButton: false,
                                   onToggle: () => ctrl.toggleTaskCompleted(t),
                                   onTap: () {
                                     Navigator.of(ctx).pop();
@@ -733,6 +734,7 @@ class _CalendarViewState extends State<CalendarView> {
                             subtasks.where((s) => s.isCompleted).length,
                         attachmentCount: attachments.length,
                         isSelected: false,
+                        showCompleteButton: false,
                         onToggle: () =>
                             widget.controller.toggleTaskCompleted(task),
                         onTap: () => widget.onOpenTask(task.id),
