@@ -144,67 +144,10 @@ class TaskTile extends StatelessWidget {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         runSpacing: 4,
                         children: [
-                          // Column 1: Due date (fixed width for vertical alignment)
-                          SizedBox(
-                            width: 114,
-                            child: task.dueDate != null
-                                ? Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.schedule,
-                                        size: 13,
-                                        color: task.isOverdue
-                                            ? Colors.redAccent
-                                            : cs.primary,
-                                      ),
-                                      const SizedBox(width: 3),
-                                      Flexible(
-                                        child: Text(
-                                          _formatDueDate(task.dueDate!),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: task.isOverdue
-                                                ? Colors.redAccent
-                                                : cs.primary,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  )
-                                : const SizedBox.shrink(),
-                          ),
-                          // Column 2: Attachment count (fixed width)
-                          SizedBox(
-                            width: 38,
-                            child: attachmentCount > 0
-                                ? Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.attach_file,
-                                        size: 13,
-                                        color: cs.onSurface.withAlpha(150),
-                                      ),
-                                      const SizedBox(width: 2),
-                                      Text(
-                                        '$attachmentCount',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: cs.onSurface.withAlpha(150),
-                                        ),
-                                      ),
-                                    ],
-                                  )
-                                : const SizedBox.shrink(),
-                          ),
-                          // Column 3: List name (aligned vertically across cards)
+                          // Column 1: List name (leftmost, aligned vertically)
                           if (list != null)
                             SizedBox(
-                              width: 78,
+                              width: 66,
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
@@ -224,23 +167,73 @@ class TaskTile extends StatelessWidget {
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontSize: 11,
-                                        color: cs.onSurface.withAlpha(150),
+                                        color: cs.onSurface.withAlpha(160),
                                       ),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                          // Trailing badges (reminder / repeat / subtasks)
-                          if (task.reminderAt != null)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: Icon(
-                                Icons.notifications_active_outlined,
-                                size: 13,
-                                color: cs.onSurface.withAlpha(150),
+                          // Column 2: Time (bell replaces clock when reminder is set)
+                          if (task.dueDate != null || task.reminderAt != null)
+                            SizedBox(
+                              width: 114,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    task.reminderAt != null
+                                        ? Icons.notifications_active_outlined
+                                        : Icons.schedule,
+                                    size: 13,
+                                    color: task.isOverdue
+                                        ? Colors.redAccent
+                                        : cs.primary,
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Flexible(
+                                    child: Text(
+                                      _formatDueDate(
+                                        task.dueDate ?? task.reminderAt!,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: task.isOverdue
+                                            ? Colors.redAccent
+                                            : cs.primary,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
+                          // Column 3: Attachment count (at the end, no middle gaps)
+                          if (attachmentCount > 0)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.attach_file,
+                                    size: 13,
+                                    color: cs.onSurface.withAlpha(150),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Text(
+                                    '$attachmentCount',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: cs.onSurface.withAlpha(150),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          // Optional trailing repeat / subtasks badges
                           if (task.repeatRule != RepeatRule.none)
                             Padding(
                               padding: const EdgeInsets.only(right: 8),
