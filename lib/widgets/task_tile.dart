@@ -16,6 +16,7 @@ class TaskTile extends StatelessWidget {
   final bool showCompleteButton;
   final VoidCallback onToggle;
   final VoidCallback onTap;
+  final void Function(TapDownDetails details)? onSecondaryTapDown;
 
   const TaskTile({
     super.key,
@@ -30,6 +31,7 @@ class TaskTile extends StatelessWidget {
     this.showCompleteButton = true,
     required this.onToggle,
     required this.onTap,
+    this.onSecondaryTapDown,
   });
 
   String _formatDueDate(DateTime utcDate) {
@@ -64,8 +66,10 @@ class TaskTile extends StatelessWidget {
         color: isHighlighted ? cs.primary.withAlpha(18) : theme.cardColor,
         borderRadius: BorderRadius.circular(10),
         clipBehavior: Clip.antiAlias,
-        child: Stack(
-          children: [
+        child: GestureDetector(
+          onSecondaryTapDown: onSecondaryTapDown,
+          child: Stack(
+            children: [
             InkWell(
               borderRadius: BorderRadius.circular(10),
               onTap: onTap,
@@ -304,6 +308,7 @@ class TaskTile extends StatelessWidget {
           ),
       ],
     ),
+        ),
       ),
     );
   }

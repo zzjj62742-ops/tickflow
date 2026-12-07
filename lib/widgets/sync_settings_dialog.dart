@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -118,6 +121,94 @@ class _SyncSettingsDialogState extends State<SyncSettingsDialog> {
       _statusText = res.message;
       _statusIsError = !res.success;
     });
+  }
+
+  Future<void> _exportBackup() async {
+    try {
+      final jsonStr = await widget.controller.exportBackupJson();
+      final stamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
+      final fileName = 'tickflow_backup_$stamp.json';
+      final bytes = Uint8List.fromList(utf8.encode(jsonStr));
+
+      final outputPath = await FilePicker.platform.saveFile(
+        dialogTitle: '导出轻滴清单本地备份',
+        fileName: fileName,
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+        bytes: bytes,
+      );
+      if (outputPath == null) return;
+
+      if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
+        await File(outputPath).writeAsBytes(bytes, flush: true);
+      }
+      if (!mounted) return;
+      setState(() {
+        _statusText = '本地备份已导出：$fileName';
+        _statusIsError = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _statusText = '导出失败：$e';
+        _statusIsError = true;
+      });
+    }
+  }
+
+  Future<void> _importBackup() async {
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        dialogTitle: '选择轻滴清单备份文件 (.json)',
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+        withData: true,
+      );
+      if (picked == null || picked.files.isEmpty) return;
+
+      final file = picked.files.first;
+      String jsonStr;
+      if (file.path != null && file.path!.isNotEmpty) {
+        jsonStr = await File(file.path!).readAsString();
+      } else if (file.bytes != null) {
+        jsonStr = utf8.decode(file.bytes!);
+      } else {
+        throw const FormatException('无法读取所选文件');
+      }
+
+      if (!mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('确认从备份恢复'),
+          content: Text('确定要从「${file.name}」恢复清单和任务数据吗？同 ID 的任务会被更新为备份内容。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('确认恢复'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+
+      final msg = await widget.controller.importBackupJson(jsonStr);
+      if (!mounted) return;
+      setState(() {
+        _statusText = msg;
+        _statusIsError = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _statusText = '恢复失败：$e';
+        _statusIsError = true;
+      });
+    }
   }
 
   @override
@@ -239,6 +330,33 @@ class _SyncSettingsDialogState extends State<SyncSettingsDialog> {
                   },
                 ),
               ],
+              const Divider(),
+              const Padding(
+                padding: EdgeInsets.only(top: 4, bottom: 8),
+                child: Text(
+                  '本地数据备份（JSON）',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _testing ? null : _exportBackup,
+                      icon: const Icon(Icons.download_outlined, size: 18),
+                      label: const Text('导出本地备份'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _testing ? null : _importBackup,
+                      icon: const Icon(Icons.upload_outlined, size: 18),
+                      label: const Text('从备份恢复'),
+                    ),
+                  ),
+                ],
+              ),
               if (_statusText != null) ...[
                 const SizedBox(height: 6),
                 Text(

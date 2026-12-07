@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
@@ -31,6 +32,7 @@ class AppController extends ChangeNotifier {
 
   WebDavConfig _webDavConfig = const WebDavConfig();
   bool _isSyncing = false;
+  bool _lastSyncFailed = false;
   String? _syncStatusMessage;
   Timer? _autoSyncDebounce;
   Timer? _periodicSyncTimer;
@@ -46,6 +48,7 @@ class AppController extends ChangeNotifier {
   String get searchQuery => _searchQuery;
   WebDavConfig get webDavConfig => _webDavConfig;
   bool get isSyncing => _isSyncing;
+  bool get lastSyncFailed => _lastSyncFailed;
   String? get syncStatusMessage => _syncStatusMessage;
   bool get isLoading => _isLoading;
 
@@ -647,15 +650,90 @@ class AppController extends ChangeNotifier {
 
     final result = await SyncService.instance.syncNow(_webDavConfig);
     if (result.success) {
+      _lastSyncFailed = false;
       _webDavConfig = _webDavConfig.copyWith(lastSyncAt: result.syncedAt);
       if (result.dataChanged) {
         await _reloadFromDb();
       }
+    } else {
+      _lastSyncFailed = true;
     }
     _isSyncing = false;
     _syncStatusMessage = result.message;
     notifyListeners();
     return result;
+  }
+
+  // ---------- Local JSON Backup / Restore ----------
+
+  Future<String> exportBackupJson() async {
+    final lists = await _db.getAllLists();
+    final tasks = await _db.getAllTasks();
+    final subtasks = await _db.getAllSubtasks();
+    final attachments = await _db.getAllAttachments();
+    final payload = {
+      'app': 'TickFlow',
+      'version': 1,
+      'exportedAt': DateTime.now().toUtc().toIso8601String(),
+      'lists': lists.map((e) => e.toJson()).toList(),
+      'tasks': tasks.map((e) => e.toJson()).toList(),
+      'subtasks': subtasks.map((e) => e.toJson()).toList(),
+      'attachments': attachments.map((e) => e.toJson()).toList(),
+    };
+    return const JsonEncoder.withIndent('  ').convert(payload);
+  }
+
+  Future<String> importBackupJson(String jsonStr) async {
+    final decoded = jsonDecode(jsonStr);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('备份文件格式无效');
+    }
+    final rawLists = decoded['lists'];
+    final rawTasks = decoded['tasks'];
+    if (rawLists is! List || rawTasks is! List) {
+      throw const FormatException('备份文件缺少清单或任务数据');
+    }
+    final rawSubtasks = decoded['subtasks'] is List
+        ? decoded['subtasks'] as List
+        : const <dynamic>[];
+    final rawAttachments = decoded['attachments'] is List
+        ? decoded['attachments'] as List
+        : const <dynamic>[];
+
+    final now = DateTime.now().toUtc();
+    var listCount = 0;
+    for (final item in rawLists) {
+      if (item is Map<String, dynamic>) {
+        final l = TaskList.fromJson(item);
+        await _db.upsertList(l.copyWith(isDeleted: false, updatedAt: now));
+        listCount++;
+      }
+    }
+    var taskCount = 0;
+    for (final item in rawTasks) {
+      if (item is Map<String, dynamic>) {
+        final t = TaskItem.fromJson(item);
+        await _db.upsertTask(t.copyWith(isDeleted: false, updatedAt: now));
+        taskCount++;
+      }
+    }
+    for (final item in rawSubtasks) {
+      if (item is Map<String, dynamic>) {
+        final s = SubtaskItem.fromJson(item);
+        await _db.upsertSubtask(s.copyWith(isDeleted: false, updatedAt: now));
+      }
+    }
+    for (final item in rawAttachments) {
+      if (item is Map<String, dynamic>) {
+        final a = AttachmentItem.fromJson(item);
+        await _db.upsertAttachment(a.copyWith(isDeleted: false, updatedAt: now));
+      }
+    }
+
+    await _reloadFromDb();
+    notifyListeners();
+    _scheduleAutoSync();
+    return '已成功恢复 $listCount 个清单、$taskCount 条任务';
   }
 
   @override
