@@ -359,6 +359,16 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                 ),
               ),
             ),
+            if (!task.isTrashed)
+              IconButton(
+                tooltip: task.isPinned ? '取消置顶' : '置顶任务',
+                icon: Icon(
+                  task.isPinned ? Icons.push_pin : Icons.push_pin_outlined,
+                  size: 20,
+                  color: task.isPinned ? cs.primary : cs.onSurface.withAlpha(160),
+                ),
+                onPressed: () => widget.controller.toggleTaskPinned(task),
+              ),
             PopupMenuButton<TaskPriority>(
               tooltip: '设置优先级',
               onSelected: (p) =>
@@ -390,16 +400,6 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                 ),
               ),
             ),
-            if (!task.isTrashed)
-              IconButton(
-                tooltip: task.isPinned ? '取消置顶' : '置顶任务',
-                icon: Icon(
-                  task.isPinned ? Icons.push_pin : Icons.push_pin_outlined,
-                  size: 20,
-                  color: task.isPinned ? cs.primary : cs.onSurface.withAlpha(160),
-                ),
-                onPressed: () => widget.controller.toggleTaskPinned(task),
-              ),
             if (task.isTrashed)
               IconButton(
                 tooltip: '从垃圾桶恢复',
@@ -413,7 +413,10 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
               ),
             IconButton(
               tooltip: task.isTrashed ? '彻底删除' : '移入垃圾桶',
-              icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+              icon: _TrashCanIcon(
+                size: 20,
+                color: cs.onSurface.withAlpha(160),
+              ),
               onPressed: _confirmDeleteTask,
             ),
           ],
@@ -1023,4 +1026,86 @@ class _HoverableImageCardState extends State<_HoverableImageCard> {
       ),
     );
   }
+}
+
+class _TrashCanIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+
+  const _TrashCanIcon({
+    required this.size,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _TrashCanPainter(color),
+      ),
+    );
+  }
+}
+
+class _TrashCanPainter extends CustomPainter {
+  final Color color;
+
+  const _TrashCanPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (w * 0.085).clamp(1.4, 2.0)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    // Lid handle (top arch)
+    final handle = Path()
+      ..moveTo(w * 0.36, h * 0.24)
+      ..lineTo(w * 0.36, h * 0.16)
+      ..quadraticBezierTo(w * 0.36, h * 0.11, w * 0.42, h * 0.11)
+      ..lineTo(w * 0.58, h * 0.11)
+      ..quadraticBezierTo(w * 0.64, h * 0.11, w * 0.64, h * 0.16)
+      ..lineTo(w * 0.64, h * 0.24);
+    canvas.drawPath(handle, paint);
+
+    // Lid horizontal bar
+    canvas.drawLine(
+      Offset(w * 0.14, h * 0.24),
+      Offset(w * 0.86, h * 0.24),
+      paint,
+    );
+
+    // Tapered bucket body with rounded bottom corners
+    final body = Path()
+      ..moveTo(w * 0.22, h * 0.24)
+      ..lineTo(w * 0.27, h * 0.82)
+      ..quadraticBezierTo(w * 0.28, h * 0.89, w * 0.35, h * 0.89)
+      ..lineTo(w * 0.65, h * 0.89)
+      ..quadraticBezierTo(w * 0.72, h * 0.89, w * 0.73, h * 0.82)
+      ..lineTo(w * 0.78, h * 0.24);
+    canvas.drawPath(body, paint);
+
+    // Two vertical rib lines inside the bucket
+    canvas.drawLine(
+      Offset(w * 0.42, h * 0.41),
+      Offset(w * 0.43, h * 0.73),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(w * 0.58, h * 0.41),
+      Offset(w * 0.57, h * 0.73),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _TrashCanPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
