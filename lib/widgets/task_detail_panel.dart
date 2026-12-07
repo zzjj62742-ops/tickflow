@@ -618,78 +618,76 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 4,
-                runSpacing: 4,
+              Row(
                 children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.attach_file,
+                  Icon(
+                    Icons.attach_file,
+                    size: 18,
+                    color: cs.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      '图片与文件附件（${attachments.length}）',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  if (Platform.isWindows)
+                    IconButton(
+                      tooltip: '粘贴截图 (Ctrl+V)',
+                      visualDensity: VisualDensity.compact,
+                      onPressed:
+                          _isPastingImage ? null : () => _pasteScreenshot(),
+                      icon: Icon(
+                        Icons.content_paste_outlined,
                         size: 18,
                         color: cs.onSurfaceVariant,
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        '图片与文件附件（${attachments.length}）',
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleSmall
-                            ?.copyWith(fontWeight: FontWeight.w600),
-                      ),
-                    ],
+                    ),
+                  IconButton(
+                    tooltip: '上传图片',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _addAttachments(imagesOnly: true),
+                    icon: Icon(
+                      Icons.image_outlined,
+                      size: 18,
+                      color: cs.onSurfaceVariant,
+                    ),
                   ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (Platform.isWindows)
-                  TextButton.icon(
-                    onPressed: _isPastingImage ? null : () => _pasteScreenshot(),
-                    icon: const Icon(Icons.content_paste_outlined, size: 17),
-                    label: const Text('粘贴截图'),
+                  IconButton(
+                    tooltip: '上传文件',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _addAttachments(imagesOnly: false),
+                    icon: Icon(
+                      Icons.upload_file_outlined,
+                      size: 18,
+                      color: cs.onSurfaceVariant,
+                    ),
                   ),
-                TextButton.icon(
-                  onPressed: () => _addAttachments(imagesOnly: true),
-                  icon: const Icon(Icons.image_outlined, size: 17),
-                  label: const Text('传图片'),
-                ),
-                TextButton.icon(
-                  onPressed: () => _addAttachments(imagesOnly: false),
-                  icon: const Icon(Icons.upload_file_outlined, size: 17),
-                  label: const Text('传文件'),
-                ),
-              ],
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
+                ],
+              ),
+              const SizedBox(height: 6),
 
-        if (attachments.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: _isDraggingFile ? cs.primary : cs.outlineVariant,
-                width: _isDraggingFile ? 2 : 1,
-              ),
-              color: _isDraggingFile ? cs.primary.withAlpha(20) : null,
-            ),
-            child: Center(
-              child: Text(
-                Platform.isWindows
-                    ? '暂无附件：可将文件直接拖到这里，或截图后按 Ctrl+V 粘贴'
-                    : '暂无附件，点击上方「传图片」或「传文件」上传（支持双端同步）',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: cs.onSurface.withAlpha(140),
+              if (attachments.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Center(
+                    child: Text(
+                      Platform.isWindows
+                          ? '拖入文件，或 Ctrl+V 粘贴截图'
+                          : '点击上方图标上传图片或文件',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: cs.onSurface.withAlpha(110),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ),
 
         if (images.isNotEmpty) ...[
           Builder(

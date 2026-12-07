@@ -706,51 +706,77 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         },
                         itemBuilder: (_, idx) {
                           final list = customLists[idx];
-                          final itemWidget = navItem(
-                            icon: Icons.folder_rounded,
-                            iconColor: list.color,
-                            label: list.name,
-                            count: ctrl.countForList(list.id),
-                            selected: ctrl.activeListId == list.id,
-                            onTap: () => ctrl.selectList(list.id),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  tooltip: '编辑清单',
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(
-                                    minWidth: 28,
-                                    minHeight: 28,
-                                  ),
-                                  icon: Icon(
-                                    Icons.edit_outlined,
-                                    size: 15,
-                                    color: cs.onSurface.withAlpha(140),
-                                  ),
-                                  onPressed: () =>
-                                      _showListDialog(editing: list),
-                                ),
-                                SizedBox(
-                                  width: 24,
-                                  child: ctrl.countForList(list.id) > 0
-                                      ? Text(
-                                          '${ctrl.countForList(list.id)}',
-                                          textAlign: TextAlign.right,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: cs.onSurface.withAlpha(140),
-                                          ),
-                                        )
-                                      : null,
-                                ),
-                              ],
-                            ),
-                          );
+                          final count = ctrl.countForList(list.id);
                           return ReorderableDragStartListener(
                             key: ValueKey(list.id),
                             index: idx,
-                            child: itemWidget,
+                            child: _HoverableSidebarListItem(
+                              builder: (hovered) => navItem(
+                                icon: Icons.folder_rounded,
+                                iconColor: list.color,
+                                label: list.name,
+                                count: count,
+                                selected: ctrl.activeListId == list.id,
+                                onTap: () => ctrl.selectList(list.id),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    AnimatedOpacity(
+                                      opacity: (!(Platform.isWindows ||
+                                                  Platform.isMacOS ||
+                                                  Platform.isLinux) ||
+                                              hovered)
+                                          ? 1.0
+                                          : 0.0,
+                                      duration:
+                                          const Duration(milliseconds: 140),
+                                      child: IgnorePointer(
+                                        ignoring: (Platform.isWindows ||
+                                                Platform.isMacOS ||
+                                                Platform.isLinux) &&
+                                            !hovered,
+                                        child: IconButton(
+                                          tooltip: '编辑清单',
+                                          padding: EdgeInsets.zero,
+                                          constraints: const BoxConstraints(
+                                            minWidth: 28,
+                                            minHeight: 28,
+                                          ),
+                                          icon: Icon(
+                                            Icons.edit_outlined,
+                                            size: 15,
+                                            color: cs.onSurface.withAlpha(140),
+                                          ),
+                                          onPressed: () =>
+                                              _showListDialog(editing: list),
+                                        ),
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      width: 24,
+                                      child: count > 0
+                                          ? Text(
+                                              '$count',
+                                              textAlign: TextAlign.right,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color:
+                                                    ctrl.activeListId == list.id
+                                                        ? cs.primary
+                                                        : cs.onSurface
+                                                            .withAlpha(140),
+                                                fontWeight:
+                                                    ctrl.activeListId == list.id
+                                                        ? FontWeight.w600
+                                                        : FontWeight.w400,
+                                              ),
+                                            )
+                                          : null,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           );
                         },
                       );
@@ -1047,6 +1073,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         horizontal: 14,
                         vertical: 11,
                       ),
+                      suffixIcon: Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: IconButton(
+                          tooltip: '详细新建任务 (Ctrl+N)',
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
+                            Icons.add_circle_outline,
+                            size: 20,
+                            color: cs.primary,
+                          ),
+                          onPressed: () => showDialog<void>(
+                            context: context,
+                            builder: (_) => AddTaskDialog(controller: ctrl),
+                          ),
+                        ),
+                      ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
                         borderSide: BorderSide(
@@ -1077,15 +1119,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       await ctrl.createTask(title: val, dueDate: due);
                       _quickAddCtrl.clear();
                     },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  tooltip: '详细新建任务',
-                  icon: const Icon(Icons.add),
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (_) => AddTaskDialog(controller: ctrl),
                   ),
                 ),
               ],
@@ -1301,6 +1334,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           child: scaffold,
         );
       },
+    );
+  }
+}
+
+class _HoverableSidebarListItem extends StatefulWidget {
+  final Widget Function(bool hovered) builder;
+
+  const _HoverableSidebarListItem({required this.builder});
+
+  @override
+  State<_HoverableSidebarListItem> createState() =>
+      _HoverableSidebarListItemState();
+}
+
+class _HoverableSidebarListItemState extends State<_HoverableSidebarListItem> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: widget.builder(_hovered),
     );
   }
 }
