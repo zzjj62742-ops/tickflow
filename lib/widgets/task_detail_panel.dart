@@ -313,62 +313,45 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     final body = ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // Top metadata bar: Checkbox + List + Priority + Delete
+        // Top metadata bar: List + Spacer + Priority pill + Pin + Delete
         Row(
           children: [
-            Checkbox(
-              value: task.isCompleted,
-              shape: const CircleBorder(),
-              activeColor: task.priority.color,
-              onChanged: (_) => widget.controller.toggleTaskCompleted(task),
-            ),
-            Expanded(
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: lists.any((l) => l.id == task.listId)
-                      ? task.listId
-                      : (lists.isNotEmpty ? lists.first.id : null),
-                  isDense: true,
-                  items: lists
-                      .map(
-                        (l) => DropdownMenuItem(
-                          value: l.id,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 9,
-                                height: 9,
-                                decoration: BoxDecoration(
-                                  color: l.color,
-                                  shape: BoxShape.circle,
-                                ),
+            DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: lists.any((l) => l.id == task.listId)
+                    ? task.listId
+                    : (lists.isNotEmpty ? lists.first.id : null),
+                isDense: true,
+                items: lists
+                    .map(
+                      (l) => DropdownMenuItem(
+                        value: l.id,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 9,
+                              height: 9,
+                              decoration: BoxDecoration(
+                                color: l.color,
+                                shape: BoxShape.circle,
                               ),
-                              const SizedBox(width: 6),
-                              Text(l.name, style: const TextStyle(fontSize: 13)),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(l.name, style: const TextStyle(fontSize: 13)),
+                          ],
                         ),
-                      )
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) {
-                      widget.controller.updateTask(task.copyWith(listId: v));
-                    }
-                  },
-                ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) {
+                    widget.controller.updateTask(task.copyWith(listId: v));
+                  }
+                },
               ),
             ),
-            if (!task.isTrashed)
-              IconButton(
-                tooltip: task.isPinned ? '取消置顶' : '置顶任务',
-                icon: Icon(
-                  task.isPinned ? Icons.push_pin : Icons.push_pin_outlined,
-                  size: 20,
-                  color: task.isPinned ? cs.primary : cs.onSurface.withAlpha(160),
-                ),
-                onPressed: () => widget.controller.toggleTaskPinned(task),
-              ),
+            const Spacer(),
             PopupMenuButton<TaskPriority>(
               tooltip: '设置优先级',
               onSelected: (p) =>
@@ -387,22 +370,47 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                     ),
                   )
                   .toList(),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHighest.withAlpha(180),
+                  borderRadius: BorderRadius.circular(8),
+                ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.flag, size: 18, color: task.priority.color),
+                    Icon(Icons.flag, size: 16, color: task.priority.color),
                     const SizedBox(width: 4),
-                    Text(task.priority.label,
-                        style: const TextStyle(fontSize: 12)),
+                    Text(
+                      task.priority.label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: cs.onSurface,
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
+            const SizedBox(width: 6),
+            if (!task.isTrashed)
+              IconButton(
+                tooltip: task.isPinned ? '取消置顶' : '置顶任务',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  task.isPinned ? Icons.push_pin : Icons.push_pin_outlined,
+                  size: 20,
+                  color:
+                      task.isPinned ? cs.primary : cs.onSurface.withAlpha(160),
+                ),
+                onPressed: () => widget.controller.toggleTaskPinned(task),
+              ),
             if (task.isTrashed)
               IconButton(
                 tooltip: '从垃圾桶恢复',
+                visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.restore_from_trash, color: Colors.green),
                 onPressed: () async {
                   await widget.controller.restoreTasksBatch([task]);
@@ -413,6 +421,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
               ),
             IconButton(
               tooltip: task.isTrashed ? '彻底删除' : '移入垃圾桶',
+              visualDensity: VisualDensity.compact,
               icon: _TrashCanIcon(
                 size: 20,
                 color: cs.onSurface.withAlpha(160),

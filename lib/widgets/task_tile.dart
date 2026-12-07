@@ -67,7 +67,7 @@ class TaskTile extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 if (isMultiSelectMode)
                   Padding(
@@ -79,36 +79,16 @@ class TaskTile extends StatelessWidget {
                     ),
                   )
                 else
-                  GestureDetector(
-                    onTap: onToggle,
-                    behavior: HitTestBehavior.opaque,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 2, right: 12),
-                      child: Container(
-                        width: 20,
-                        height: 20,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: task.isCompleted
-                              ? task.priority.color
-                              : Colors.transparent,
-                          border: Border.all(
-                            color: task.isCompleted
-                                ? task.priority.color
-                                : (task.priority == TaskPriority.none
-                                    ? cs.outline
-                                    : task.priority.color),
-                            width: 1.8,
-                          ),
-                        ),
-                        child: task.isCompleted
-                            ? const Icon(
-                                Icons.check,
-                                size: 14,
-                                color: Colors.white,
-                              )
-                            : null,
-                      ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 10),
+                    child: Icon(
+                      task.priority == TaskPriority.none
+                          ? Icons.flag_outlined
+                          : Icons.flag,
+                      size: 19,
+                      color: task.priority == TaskPriority.none
+                          ? cs.outline.withAlpha(160)
+                          : task.priority.color,
                     ),
                   ),
                 Expanded(
@@ -273,6 +253,40 @@ class TaskTile extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (!isMultiSelectMode)
+                  GestureDetector(
+                    onTap: onToggle,
+                    behavior: HitTestBehavior.opaque,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 10),
+                      child: Tooltip(
+                        message: task.isCompleted ? '标记为未完成' : '标记为已完成',
+                        child: Container(
+                          width: 20,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(5),
+                            color: task.isCompleted
+                                ? cs.primary
+                                : Colors.transparent,
+                            border: Border.all(
+                              color: task.isCompleted
+                                  ? cs.primary
+                                  : cs.outline.withAlpha(180),
+                              width: 1.7,
+                            ),
+                          ),
+                          child: task.isCompleted
+                              ? const Icon(
+                                  Icons.check,
+                                  size: 14,
+                                  color: Colors.white,
+                                )
+                              : null,
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
