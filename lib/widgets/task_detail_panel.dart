@@ -299,6 +299,15 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     }
   }
 
+  String _formatShortDateTime(DateTime utcDate) {
+    final local = utcDate.toLocal();
+    final now = DateTime.now();
+    if (local.year == now.year) {
+      return DateFormat('M/d HH:mm').format(local);
+    }
+    return DateFormat('yyyy/M/d HH:mm').format(local);
+  }
+
   @override
   Widget build(BuildContext context) {
     final task = widget.task;
@@ -307,7 +316,6 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     final images = attachments.where((a) => a.isImage).toList();
     final files = attachments.where((a) => !a.isImage).toList();
     final lists = widget.controller.lists;
-    final fmt = DateFormat('yyyy/M/d HH:mm');
     final cs = Theme.of(context).colorScheme;
 
     final body = ListView(
@@ -461,8 +469,8 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
             _SchedulePill(
               icon: Icons.event_outlined,
               label: task.dueDate == null
-                  ? '设置截止时间'
-                  : '截止：${fmt.format(task.dueDate!.toLocal())}',
+                  ? '截止时间'
+                  : _formatShortDateTime(task.dueDate!),
               isActive: task.dueDate != null,
               isAlert: task.isOverdue,
               onTap: () => _pickDateTime(forReminder: false),
@@ -474,8 +482,8 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
             _SchedulePill(
               icon: Icons.notifications_active_outlined,
               label: task.reminderAt == null
-                  ? '设置定时提醒'
-                  : '提醒：${fmt.format(task.reminderAt!.toLocal())}',
+                  ? '定时提醒'
+                  : _formatShortDateTime(task.reminderAt!),
               isActive: task.reminderAt != null,
               onTap: () => _pickDateTime(forReminder: true),
               onClear: task.reminderAt == null
@@ -495,8 +503,8 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
               child: _SchedulePill(
                 icon: Icons.repeat,
                 label: task.repeatRule == RepeatRule.none
-                    ? '重复：不重复'
-                    : '重复：${task.repeatRule.label}',
+                    ? '不重复'
+                    : task.repeatRule.label,
                 isActive: task.repeatRule != RepeatRule.none,
               ),
             ),
@@ -524,7 +532,9 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    '子任务（${subtasks.where((s) => s.isCompleted).length}/${subtasks.length}）',
+                    subtasks.isEmpty
+                        ? '子任务'
+                        : '子任务 ${subtasks.where((s) => s.isCompleted).length}/${subtasks.length}',
                     style: Theme.of(context)
                         .textTheme
                         .titleSmall
@@ -556,51 +566,60 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                   ),
                 ),
               ),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _subtaskCtrl,
-                      decoration: InputDecoration(
-                        hintText: '+ 添加子任务，回车确认',
-                        isDense: true,
-                        filled: true,
-                        fillColor: Theme.of(context).cardColor,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(
-                            color: cs.outlineVariant.withAlpha(140),
-                          ),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(
-                            color: cs.outlineVariant.withAlpha(140),
-                          ),
-                        ),
+              TextField(
+                controller: _subtaskCtrl,
+                decoration: InputDecoration(
+                  hintText: '+ 添加子任务，回车确认',
+                  isDense: true,
+                  filled: true,
+                  fillColor: Theme.of(context).cardColor,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  suffixIcon: Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: IconButton(
+                      tooltip: '添加子任务',
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(
+                        Icons.add_circle_outline,
+                        size: 20,
+                        color: cs.primary,
                       ),
-                      onSubmitted: (v) async {
-                        if (v.trim().isEmpty) return;
-                        await widget.controller.addSubtask(task.id, v);
+                      onPressed: () async {
+                        if (_subtaskCtrl.text.trim().isEmpty) return;
+                        await widget.controller
+                            .addSubtask(task.id, _subtaskCtrl.text);
                         _subtaskCtrl.clear();
                       },
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  IconButton.filledTonal(
-                    icon: const Icon(Icons.add),
-                    onPressed: () async {
-                      if (_subtaskCtrl.text.trim().isEmpty) return;
-                      await widget.controller
-                          .addSubtask(task.id, _subtaskCtrl.text);
-                      _subtaskCtrl.clear();
-                    },
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide(
+                      color: cs.outlineVariant.withAlpha(140),
+                    ),
                   ),
-                ],
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide(
+                      color: cs.outlineVariant.withAlpha(140),
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide(
+                      color: cs.primary,
+                      width: 1.4,
+                    ),
+                  ),
+                ),
+                onSubmitted: (v) async {
+                  if (v.trim().isEmpty) return;
+                  await widget.controller.addSubtask(task.id, v);
+                  _subtaskCtrl.clear();
+                },
               ),
             ],
           ),
@@ -628,7 +647,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      '图片与文件附件（${attachments.length}）',
+                      attachments.isEmpty ? '附件' : '附件 ${attachments.length}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context)

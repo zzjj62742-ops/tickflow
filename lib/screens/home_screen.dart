@@ -805,7 +805,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           : cs.outline,
                     ),
               title: Text(
-                ctrl.webDavConfig.isConfigured ? '立即同步（WebDAV）' : '配置坚果云同步',
+                ctrl.webDavConfig.isConfigured ? '云同步' : '配置云同步',
                 style: const TextStyle(fontSize: 13),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -921,13 +921,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ),
                 if (!inCalendar)
-                  TextButton.icon(
-                    onPressed: _toggleMultiSelectMode,
+                  IconButton(
+                    tooltip: _isMultiSelectMode ? '完成编辑' : '批量编辑',
                     icon: Icon(
                       _isMultiSelectMode ? Icons.check : Icons.edit_outlined,
-                      size: 17,
+                      size: 20,
+                      color: _isMultiSelectMode ? cs.primary : null,
                     ),
-                    label: Text(_isMultiSelectMode ? '完成' : '编辑'),
+                    onPressed: _toggleMultiSelectMode,
                   ),
                 IconButton(
                   tooltip: '搜索任务',
@@ -1240,13 +1241,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           style: TextStyle(color: Colors.redAccent),
                         ),
                       ),
-                    TextButton.icon(
+                    IconButton(
+                      tooltip: _isMultiSelectMode ? '完成编辑' : '批量编辑',
                       onPressed: _toggleMultiSelectMode,
                       icon: Icon(
                         _isMultiSelectMode ? Icons.check : Icons.edit_outlined,
-                        size: 18,
+                        size: 20,
                       ),
-                      label: Text(_isMultiSelectMode ? '完成' : '编辑'),
                     ),
                     IconButton(
                       tooltip: '搜索任务',
