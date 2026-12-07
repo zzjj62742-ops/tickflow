@@ -458,17 +458,50 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ],
                     ),
                   ),
-                  ...ctrl.lists.map(
-                    (list) => navItem(
-                      icon: Icons.list_rounded,
-                      iconColor: list.color,
-                      label: list.name,
-                      count: ctrl.countForList(list.id),
-                      selected: ctrl.activeListId == list.id,
-                      onTap: () => ctrl.selectList(list.id),
-                      trailing: list.id == TaskList.inboxId
-                          ? null
-                          : Row(
+                  ...ctrl.lists
+                      .where((l) => l.id == TaskList.inboxId)
+                      .map(
+                        (list) => navItem(
+                          icon: Icons.list_rounded,
+                          iconColor: list.color,
+                          label: list.name,
+                          count: ctrl.countForList(list.id),
+                          selected: ctrl.activeListId == list.id,
+                          onTap: () => ctrl.selectList(list.id),
+                        ),
+                      ),
+                  Builder(
+                    builder: (context) {
+                      final customLists = ctrl.lists
+                          .where((l) => l.id != TaskList.inboxId)
+                          .toList();
+                      return ReorderableListView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        buildDefaultDragHandles: false,
+                        itemCount: customLists.length,
+                        onReorder: (oldIndex, newIndex) {
+                          ctrl.reorderCustomLists(oldIndex, newIndex);
+                        },
+                        proxyDecorator: (child, index, animation) {
+                          return Material(
+                            color: Colors.transparent,
+                            elevation: 3,
+                            borderRadius: BorderRadius.circular(8),
+                            shadowColor: Colors.black26,
+                            child: child,
+                          );
+                        },
+                        itemBuilder: (_, idx) {
+                          final list = customLists[idx];
+                          final itemWidget = navItem(
+                            icon: Icons.list_rounded,
+                            iconColor: list.color,
+                            label: list.name,
+                            count: ctrl.countForList(list.id),
+                            selected: ctrl.activeListId == list.id,
+                            onTap: () => ctrl.selectList(list.id),
+                            trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 IconButton(
@@ -483,7 +516,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     size: 15,
                                     color: cs.onSurface.withAlpha(140),
                                   ),
-                                  onPressed: () => _showListDialog(editing: list),
+                                  onPressed: () =>
+                                      _showListDialog(editing: list),
                                 ),
                                 SizedBox(
                                   width: 24,
@@ -500,7 +534,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 ),
                               ],
                             ),
-                    ),
+                          );
+                          return ReorderableDragStartListener(
+                            key: ValueKey(list.id),
+                            index: idx,
+                            child: itemWidget,
+                          );
+                        },
+                      );
+                    },
                   ),
                 ],
               ),

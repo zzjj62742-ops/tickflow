@@ -25,7 +25,6 @@ class CalendarView extends StatefulWidget {
 class _CalendarViewState extends State<CalendarView> {
   late DateTime _focusedMonth;
   late DateTime _selectedDay;
-  final _quickAddCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -35,10 +34,9 @@ class _CalendarViewState extends State<CalendarView> {
     _selectedDay = DateTime(now.year, now.month, now.day);
   }
 
-  @override
-  void dispose() {
-    _quickAddCtrl.dispose();
-    super.dispose();
+  String _weekdayLabel(DateTime date) {
+    const names = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    return names[date.weekday - 1];
   }
 
   bool _isSameDay(DateTime a, DateTime b) =>
@@ -140,140 +138,125 @@ class _CalendarViewState extends State<CalendarView> {
   }
 
   Future<void> _openDayPopup(DateTime date) async {
-    final addCtrl = TextEditingController();
     final ctrl = widget.controller;
-    final label = DateFormat('yyyy年M月d日').format(date);
+    final label = '${DateFormat('yyyy年M月d日').format(date)} · ${_weekdayLabel(date)}';
 
     await showDialog<void>(
       context: context,
-      builder: (ctx) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        child: SizedBox(
-          width: 460,
-          height: 480,
-          child: AnimatedBuilder(
-            animation: ctrl,
-            builder: (_, __) {
-              final dayTasks = _tasksForDay(date);
-              return Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 8, 6),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.event, size: 20),
-                        const SizedBox(width: 8),
-                        Text(
-                          '$label 的日程（${dayTasks.length}）',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const Spacer(),
-                        IconButton(
-                          icon: const Icon(Icons.close),
-                          onPressed: () => Navigator.of(ctx).pop(),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: addCtrl,
-                            autofocus: true,
-                            decoration: InputDecoration(
-                              hintText: '+ 添加新日程到 $label，回车保存',
-                              isDense: true,
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            onSubmitted: (val) async {
-                              if (val.trim().isEmpty) return;
-                              final due = DateTime(
-                                date.year,
-                                date.month,
-                                date.day,
-                                22,
-                                0,
-                              );
-                              await ctrl.createTask(title: val, dueDate: due);
-                              addCtrl.clear();
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton.filled(
-                          icon: const Icon(Icons.add),
-                          onPressed: () async {
-                            if (addCtrl.text.trim().isEmpty) return;
-                            final due = DateTime(
-                              date.year,
-                              date.month,
-                              date.day,
-                              22,
-                              0,
-                            );
-                            await ctrl.createTask(
-                              title: addCtrl.text,
-                              dueDate: due,
-                            );
-                            addCtrl.clear();
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: dayTasks.isEmpty
-                        ? Center(
-                            child: Text(
-                              '当天暂无日程，在上方输入即可快速添加',
-                              style: TextStyle(
-                                color: Theme.of(ctx)
-                                    .colorScheme
-                                    .onSurface
-                                    .withAlpha(130),
-                              ),
-                            ),
-                          )
-                        : ListView.builder(
-                            itemCount: dayTasks.length,
-                            itemBuilder: (_, i) {
-                              final t = dayTasks[i];
-                              final subs = ctrl.subtasksForTask(t.id);
-                              final atts = ctrl.attachmentsForTask(t.id);
-                              return TaskTile(
-                                task: t,
-                                list: ctrl.getListById(t.listId),
-                                subtaskCount: subs.length,
-                                completedSubtaskCount:
-                                    subs.where((s) => s.isCompleted).length,
-                                attachmentCount: atts.length,
-                                isSelected: false,
-                                onToggle: () => ctrl.toggleTaskCompleted(t),
-                                onTap: () {
-                                  Navigator.of(ctx).pop();
-                                  _openTaskDetailModal(t.id);
-                                },
-                              );
-                            },
-                          ),
-                  ),
-                ],
-              );
-            },
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        return Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
           ),
-        ),
-      ),
+          clipBehavior: Clip.antiAlias,
+          child: SizedBox(
+            width: 560,
+            height: 520,
+            child: AnimatedBuilder(
+              animation: ctrl,
+              builder: (_, __) {
+                final dayTasks = _tasksForDay(date);
+                return Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 14, 10, 10),
+                      child: Row(
+                        children: [
+                          Icon(Icons.event_outlined, size: 20, color: cs.primary),
+                          const SizedBox(width: 8),
+                          Text(
+                            label,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cs.primary.withAlpha(20),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '${dayTasks.length} 项日程',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: cs.primary,
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          IconButton(
+                            tooltip: '关闭',
+                            icon: const Icon(Icons.close),
+                            onPressed: () => Navigator.of(ctx).pop(),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(
+                      height: 1,
+                      color: cs.outlineVariant.withAlpha(100),
+                    ),
+                    Expanded(
+                      child: dayTasks.isEmpty
+                          ? Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.event_available_outlined,
+                                    size: 46,
+                                    color: cs.outline.withAlpha(120),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    '当天暂无日程',
+                                    style: TextStyle(
+                                      color: cs.onSurface.withAlpha(130),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : ListView.builder(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              itemCount: dayTasks.length,
+                              itemBuilder: (_, i) {
+                                final t = dayTasks[i];
+                                final subs = ctrl.subtasksForTask(t.id);
+                                final atts = ctrl.attachmentsForTask(t.id);
+                                return TaskTile(
+                                  task: t,
+                                  list: ctrl.getListById(t.listId),
+                                  subtaskCount: subs.length,
+                                  completedSubtaskCount:
+                                      subs.where((s) => s.isCompleted).length,
+                                  attachmentCount: atts.length,
+                                  isSelected: false,
+                                  onToggle: () => ctrl.toggleTaskCompleted(t),
+                                  onTap: () {
+                                    Navigator.of(ctx).pop();
+                                    _openTaskDetailModal(t.id);
+                                  },
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+      },
     );
-    addCtrl.dispose();
   }
 
   Color _chipColor(TaskItem task, ColorScheme cs) {
@@ -411,50 +394,45 @@ class _CalendarViewState extends State<CalendarView> {
                                         children: [
                                           ...dayTasks.take(4).map((t) {
                                             final c = _chipColor(t, cs);
-                                            return GestureDetector(
-                                              onTap: () =>
-                                                  _openTaskDetailModal(t.id),
-                                              child: Container(
-                                                margin: const EdgeInsets.only(
-                                                  bottom: 3,
-                                                ),
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                  horizontal: 6,
-                                                  vertical: 2.5,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  color: t.isCompleted
-                                                      ? cs.surfaceContainerHighest
-                                                      : c.withAlpha(26),
-                                                  borderRadius:
-                                                      BorderRadius.circular(6),
-                                                  border: Border(
-                                                    left: BorderSide(
-                                                      color: t.isCompleted
-                                                          ? cs.outline
-                                                          : c,
-                                                      width: 3,
-                                                    ),
-                                                  ),
-                                                ),
-                                                child: Text(
-                                                  t.title,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w500,
-                                                    decoration: t.isCompleted
-                                                        ? TextDecoration
-                                                            .lineThrough
-                                                        : null,
+                                            return Container(
+                                              margin: const EdgeInsets.only(
+                                                bottom: 3,
+                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 6,
+                                                vertical: 2.5,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: t.isCompleted
+                                                    ? cs.surfaceContainerHighest
+                                                    : c.withAlpha(26),
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                                border: Border(
+                                                  left: BorderSide(
                                                     color: t.isCompleted
-                                                        ? cs.onSurface
-                                                            .withAlpha(110)
-                                                        : cs.onSurface,
+                                                        ? cs.outline
+                                                        : c,
+                                                    width: 3,
                                                   ),
+                                                ),
+                                              ),
+                                              child: Text(
+                                                t.title,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w500,
+                                                  decoration: t.isCompleted
+                                                      ? TextDecoration
+                                                          .lineThrough
+                                                      : null,
+                                                  color: t.isCompleted
+                                                      ? cs.onSurface
+                                                          .withAlpha(110)
+                                                      : cs.onSurface,
                                                 ),
                                               ),
                                             );
@@ -546,7 +524,7 @@ class _CalendarViewState extends State<CalendarView> {
               const Spacer(),
               if (widget.isWide)
                 Text(
-                  '点击任意日期方块可添加或查看当日日程，点击日程条可编辑详情',
+                  '点击任意日期可放大查看当日日程',
                   style: TextStyle(
                     fontSize: 12,
                     color: cs.onSurface.withAlpha(130),
@@ -698,45 +676,33 @@ class _CalendarViewState extends State<CalendarView> {
           ),
           const Divider(height: 12),
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
             child: Row(
               children: [
                 Text(
-                  '$selectedLabel（${selectedTasks.length}）',
+                  '$selectedLabel · ${_weekdayLabel(_selectedDay)}',
                   style: Theme.of(context)
                       .textTheme
                       .titleSmall
                       ?.copyWith(fontWeight: FontWeight.w600),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    controller: _quickAddCtrl,
-                    decoration: InputDecoration(
-                      hintText: '+ 添加日程到 $selectedLabel',
-                      isDense: true,
-                      filled: true,
-                      fillColor: cs.surfaceContainerHighest.withAlpha(110),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide.none,
-                      ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.primary.withAlpha(20),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${selectedTasks.length} 项日程',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: cs.primary,
                     ),
-                    onSubmitted: (val) async {
-                      if (val.trim().isEmpty) return;
-                      final due = DateTime(
-                        _selectedDay.year,
-                        _selectedDay.month,
-                        _selectedDay.day,
-                        22,
-                        0,
-                      );
-                      await widget.controller.createTask(
-                        title: val,
-                        dueDate: due,
-                      );
-                      _quickAddCtrl.clear();
-                    },
                   ),
                 ),
               ],

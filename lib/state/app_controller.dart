@@ -292,6 +292,44 @@ class AppController extends ChangeNotifier {
     _scheduleAutoSync();
   }
 
+  Future<void> reorderCustomLists(int oldIndex, int newIndex) async {
+    final inbox =
+        _lists.where((l) => l.id == TaskList.inboxId).toList(growable: false);
+    final custom =
+        _lists.where((l) => l.id != TaskList.inboxId).toList(growable: true);
+    if (oldIndex < 0 || oldIndex >= custom.length) return;
+    if (newIndex > oldIndex) newIndex -= 1;
+    if (newIndex < 0 || newIndex >= custom.length || oldIndex == newIndex) {
+      return;
+    }
+
+    final moved = custom.removeAt(oldIndex);
+    custom.insert(newIndex, moved);
+
+    final now = DateTime.now().toUtc();
+    final updatedCustom = <TaskList>[];
+    for (var i = 0; i < custom.length; i++) {
+      final item = custom[i];
+      final targetOrder = i + 1;
+      if (item.sortOrder != targetOrder) {
+        updatedCustom.add(item.copyWith(sortOrder: targetOrder, updatedAt: now));
+      } else {
+        updatedCustom.add(item);
+      }
+    }
+
+    _lists = [
+      ...inbox.map((l) => l.sortOrder == 0 ? l : l.copyWith(sortOrder: 0)),
+      ...updatedCustom,
+    ];
+    notifyListeners();
+
+    for (final item in updatedCustom) {
+      await _db.upsertList(item);
+    }
+    _scheduleAutoSync();
+  }
+
   Future<void> deleteList(String listId) async {
     if (listId == TaskList.inboxId) return;
     final target = getListById(listId);
