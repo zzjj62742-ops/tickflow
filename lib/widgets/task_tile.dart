@@ -88,14 +88,14 @@ class TaskTile extends StatelessWidget {
                       visualDensity: VisualDensity.compact,
                     ),
                   )
-                else
+                else if (!showCompleteButton)
                   Padding(
                     padding: const EdgeInsets.only(right: 10),
                     child: Icon(
                       task.priority == TaskPriority.none
                           ? Icons.flag_outlined
                           : Icons.flag,
-                      size: 19,
+                      size: 18,
                       color: task.priority == TaskPriority.none
                           ? cs.outline.withAlpha(160)
                           : task.priority.color,
@@ -286,6 +286,7 @@ class TaskTile extends StatelessWidget {
                     padding: const EdgeInsets.only(left: 10),
                     child: _CompleteCheckBox(
                       isCompleted: task.isCompleted,
+                      priority: task.priority,
                       onToggle: onToggle,
                     ),
                   ),
@@ -316,10 +317,12 @@ class TaskTile extends StatelessWidget {
 
 class _CompleteCheckBox extends StatefulWidget {
   final bool isCompleted;
+  final TaskPriority priority;
   final VoidCallback onToggle;
 
   const _CompleteCheckBox({
     required this.isCompleted,
+    required this.priority,
     required this.onToggle,
   });
 
@@ -334,6 +337,12 @@ class _CompleteCheckBoxState extends State<_CompleteCheckBox> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final completed = widget.isCompleted;
+    final hasPriority = widget.priority != TaskPriority.none;
+    final accentColor = hasPriority ? widget.priority.color : cs.primary;
+    final idleBorderColor =
+        hasPriority ? widget.priority.color : cs.outline.withAlpha(180);
+    final idleFillColor =
+        hasPriority ? widget.priority.color.withAlpha(22) : Colors.transparent;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -351,13 +360,13 @@ class _CompleteCheckBoxState extends State<_CompleteCheckBox> {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(5),
               color: completed
-                  ? cs.primary
-                  : (_hovered ? cs.primary.withAlpha(22) : Colors.transparent),
+                  ? accentColor
+                  : (_hovered
+                      ? accentColor.withAlpha(hasPriority ? 44 : 24)
+                      : idleFillColor),
               border: Border.all(
-                color: (completed || _hovered)
-                    ? cs.primary
-                    : cs.outline.withAlpha(180),
-                width: 1.7,
+                color: (completed || _hovered) ? accentColor : idleBorderColor,
+                width: 1.8,
               ),
             ),
             child: completed
@@ -370,7 +379,7 @@ class _CompleteCheckBoxState extends State<_CompleteCheckBox> {
                     ? Icon(
                         Icons.check,
                         size: 14,
-                        color: cs.primary.withAlpha(170),
+                        color: accentColor.withAlpha(180),
                       )
                     : null),
           ),
