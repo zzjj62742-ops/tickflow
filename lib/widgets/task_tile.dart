@@ -54,21 +54,25 @@ class TaskTile extends StatelessWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
 
+    final isHighlighted = isSelected || isCheckedForBatch;
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       child: Material(
-        color: (isSelected || isCheckedForBatch)
-            ? cs.primary.withAlpha(24)
-            : theme.cardColor,
+        color: isHighlighted ? cs.primary.withAlpha(18) : theme.cardColor,
         borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: onTap,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
                 if (isMultiSelectMode)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
@@ -254,41 +258,96 @@ class TaskTile extends StatelessWidget {
                   ),
                 ),
                 if (!isMultiSelectMode)
-                  GestureDetector(
-                    onTap: onToggle,
-                    behavior: HitTestBehavior.opaque,
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 10),
-                      child: Tooltip(
-                        message: task.isCompleted ? '标记为未完成' : '标记为已完成',
-                        child: Container(
-                          width: 20,
-                          height: 20,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(5),
-                            color: task.isCompleted
-                                ? cs.primary
-                                : Colors.transparent,
-                            border: Border.all(
-                              color: task.isCompleted
-                                  ? cs.primary
-                                  : cs.outline.withAlpha(180),
-                              width: 1.7,
-                            ),
-                          ),
-                          child: task.isCompleted
-                              ? const Icon(
-                                  Icons.check,
-                                  size: 14,
-                                  color: Colors.white,
-                                )
-                              : null,
-                        ),
-                      ),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 10),
+                    child: _CompleteCheckBox(
+                      isCompleted: task.isCompleted,
+                      onToggle: onToggle,
                     ),
                   ),
               ],
             ),
+          ),
+        ),
+        if (isHighlighted)
+          Positioned(
+            left: 0,
+            top: 8,
+            bottom: 8,
+            width: 3,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: cs.primary,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+      ],
+    ),
+      ),
+    );
+  }
+}
+
+class _CompleteCheckBox extends StatefulWidget {
+  final bool isCompleted;
+  final VoidCallback onToggle;
+
+  const _CompleteCheckBox({
+    required this.isCompleted,
+    required this.onToggle,
+  });
+
+  @override
+  State<_CompleteCheckBox> createState() => _CompleteCheckBoxState();
+}
+
+class _CompleteCheckBoxState extends State<_CompleteCheckBox> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final completed = widget.isCompleted;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onTap: widget.onToggle,
+        behavior: HitTestBehavior.opaque,
+        child: Tooltip(
+          message: completed ? '标记为未完成' : '标记为已完成',
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            width: 20,
+            height: 20,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(5),
+              color: completed
+                  ? cs.primary
+                  : (_hovered ? cs.primary.withAlpha(22) : Colors.transparent),
+              border: Border.all(
+                color: (completed || _hovered)
+                    ? cs.primary
+                    : cs.outline.withAlpha(180),
+                width: 1.7,
+              ),
+            ),
+            child: completed
+                ? const Icon(
+                    Icons.check,
+                    size: 14,
+                    color: Colors.white,
+                  )
+                : (_hovered
+                    ? Icon(
+                        Icons.check,
+                        size: 14,
+                        color: cs.primary.withAlpha(170),
+                      )
+                    : null),
           ),
         ),
       ),

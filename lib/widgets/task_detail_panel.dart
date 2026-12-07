@@ -430,7 +430,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
             ),
           ],
         ),
-        const Divider(),
+        Divider(color: cs.outlineVariant.withAlpha(100), height: 20),
 
         // Title & Notes
         TextField(
@@ -456,42 +456,38 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
         ),
         const SizedBox(height: 8),
 
-        // Date, Reminder, Repeat chips
+        // Date, Reminder, Repeat light pills (unified with priority pill)
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            InputChip(
-              avatar: Icon(
-                Icons.event,
-                size: 16,
-                color: task.isOverdue ? Colors.redAccent : cs.primary,
-              ),
-              label: Text(
-                task.dueDate == null
-                    ? '设置截止时间'
-                    : '截止：${fmt.format(task.dueDate!.toLocal())}',
-              ),
-              onPressed: () => _pickDateTime(forReminder: false),
-              onDeleted: task.dueDate == null
+            _SchedulePill(
+              icon: Icons.event_outlined,
+              label: task.dueDate == null
+                  ? '设置截止时间'
+                  : '截止：${fmt.format(task.dueDate!.toLocal())}',
+              isActive: task.dueDate != null,
+              isAlert: task.isOverdue,
+              onTap: () => _pickDateTime(forReminder: false),
+              onClear: task.dueDate == null
                   ? null
                   : () => widget.controller
                       .updateTask(task.copyWith(clearDueDate: true)),
             ),
-            InputChip(
-              avatar: const Icon(Icons.notifications_active_outlined, size: 16),
-              label: Text(
-                task.reminderAt == null
-                    ? '设置定时提醒'
-                    : '提醒：${fmt.format(task.reminderAt!.toLocal())}',
-              ),
-              onPressed: () => _pickDateTime(forReminder: true),
-              onDeleted: task.reminderAt == null
+            _SchedulePill(
+              icon: Icons.notifications_active_outlined,
+              label: task.reminderAt == null
+                  ? '设置定时提醒'
+                  : '提醒：${fmt.format(task.reminderAt!.toLocal())}',
+              isActive: task.reminderAt != null,
+              onTap: () => _pickDateTime(forReminder: true),
+              onClear: task.reminderAt == null
                   ? null
                   : () => widget.controller
                       .updateTask(task.copyWith(clearReminderAt: true)),
             ),
             PopupMenuButton<RepeatRule>(
+              tooltip: '设置重复周期',
               onSelected: (r) =>
                   widget.controller.updateTask(task.copyWith(repeatRule: r)),
               itemBuilder: (_) => RepeatRule.values
@@ -499,105 +495,156 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                     (r) => PopupMenuItem(value: r, child: Text(r.label)),
                   )
                   .toList(),
-              child: Chip(
-                avatar: const Icon(Icons.repeat, size: 16),
-                label: Text('重复：${task.repeatRule.label}'),
+              child: _SchedulePill(
+                icon: Icons.repeat,
+                label: task.repeatRule == RepeatRule.none
+                    ? '重复：不重复'
+                    : '重复：${task.repeatRule.label}',
+                isActive: task.repeatRule != RepeatRule.none,
               ),
             ),
           ],
         ),
 
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
 
-        // Subtasks section
-        Row(
-          children: [
-            const Icon(Icons.checklist_rounded, size: 18),
-            const SizedBox(width: 6),
-            Text(
-              '子任务（${subtasks.where((s) => s.isCompleted).length}/${subtasks.length}）',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleSmall
-                  ?.copyWith(fontWeight: FontWeight.w600),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        ...subtasks.map(
-          (sub) => ListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: Checkbox(
-              value: sub.isCompleted,
-              onChanged: (_) => widget.controller.toggleSubtask(sub),
-            ),
-            title: Text(
-              sub.title,
-              style: TextStyle(
-                decoration:
-                    sub.isCompleted ? TextDecoration.lineThrough : null,
-                color: sub.isCompleted ? cs.onSurface.withAlpha(110) : null,
+        // Subtasks section (subtle grouped card)
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerHighest.withAlpha(65),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.checklist_rounded,
+                    size: 18,
+                    color: cs.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '子任务（${subtasks.where((s) => s.isCompleted).length}/${subtasks.length}）',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ],
               ),
-            ),
-            trailing: IconButton(
-              icon: const Icon(Icons.close, size: 16),
-              onPressed: () => widget.controller.deleteSubtask(sub),
-            ),
+              const SizedBox(height: 8),
+              ...subtasks.map(
+                (sub) => ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Checkbox(
+                    value: sub.isCompleted,
+                    onChanged: (_) => widget.controller.toggleSubtask(sub),
+                  ),
+                  title: Text(
+                    sub.title,
+                    style: TextStyle(
+                      decoration:
+                          sub.isCompleted ? TextDecoration.lineThrough : null,
+                      color:
+                          sub.isCompleted ? cs.onSurface.withAlpha(110) : null,
+                    ),
+                  ),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.close, size: 16),
+                    onPressed: () => widget.controller.deleteSubtask(sub),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _subtaskCtrl,
+                      decoration: InputDecoration(
+                        hintText: '+ 添加子任务，回车确认',
+                        isDense: true,
+                        filled: true,
+                        fillColor: Theme.of(context).cardColor,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide(
+                            color: cs.outlineVariant.withAlpha(140),
+                          ),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide(
+                            color: cs.outlineVariant.withAlpha(140),
+                          ),
+                        ),
+                      ),
+                      onSubmitted: (v) async {
+                        if (v.trim().isEmpty) return;
+                        await widget.controller.addSubtask(task.id, v);
+                        _subtaskCtrl.clear();
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filledTonal(
+                    icon: const Icon(Icons.add),
+                    onPressed: () async {
+                      if (_subtaskCtrl.text.trim().isEmpty) return;
+                      await widget.controller
+                          .addSubtask(task.id, _subtaskCtrl.text);
+                      _subtaskCtrl.clear();
+                    },
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _subtaskCtrl,
-                decoration: const InputDecoration(
-                  hintText: '+ 添加子任务，回车确认',
-                  isDense: true,
-                  border: OutlineInputBorder(),
-                ),
-                onSubmitted: (v) async {
-                  if (v.trim().isEmpty) return;
-                  await widget.controller.addSubtask(task.id, v);
-                  _subtaskCtrl.clear();
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            IconButton.filledTonal(
-              icon: const Icon(Icons.add),
-              onPressed: () async {
-                if (_subtaskCtrl.text.trim().isEmpty) return;
-                await widget.controller.addSubtask(task.id, _subtaskCtrl.text);
-                _subtaskCtrl.clear();
-              },
-            ),
-          ],
-        ),
 
-        const SizedBox(height: 20),
+        const SizedBox(height: 14),
 
-        // Attachments section
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 4,
-          runSpacing: 4,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.attach_file, size: 18),
-                const SizedBox(width: 6),
-                Text(
-                  '图片与文件附件（${attachments.length}）',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleSmall
-                      ?.copyWith(fontWeight: FontWeight.w600),
-                ),
-              ],
-            ),
+        // Attachments section (subtle grouped card)
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerHighest.withAlpha(65),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.attach_file,
+                        size: 18,
+                        color: cs.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '图片与文件附件（${attachments.length}）',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -803,6 +850,9 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                 ),
               ),
             ),
+          ),
+        ),
+            ],
           ),
         ),
       ],
@@ -1117,4 +1167,89 @@ class _TrashCanPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _TrashCanPainter oldDelegate) =>
       oldDelegate.color != color;
+}
+
+class _SchedulePill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool isActive;
+  final bool isAlert;
+  final VoidCallback? onTap;
+  final VoidCallback? onClear;
+
+  const _SchedulePill({
+    required this.icon,
+    required this.label,
+    this.isActive = false,
+    this.isAlert = false,
+    this.onTap,
+    this.onClear,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final bgColor = isAlert
+        ? Colors.redAccent.withAlpha(24)
+        : (isActive
+            ? cs.primary.withAlpha(22)
+            : cs.surfaceContainerHighest.withAlpha(150));
+    final fgColor = isAlert
+        ? Colors.redAccent
+        : (isActive ? cs.primary : cs.onSurfaceVariant);
+
+    final content = Container(
+      padding: EdgeInsets.only(
+        left: 10,
+        right: onClear != null ? 6 : 10,
+        top: 6,
+        bottom: 6,
+      ),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: fgColor),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: isActive ? FontWeight.w500 : FontWeight.w400,
+              color: fgColor,
+            ),
+          ),
+          if (onClear != null) ...[
+            const SizedBox(width: 4),
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: onClear,
+              child: Padding(
+                padding: const EdgeInsets.all(2),
+                child: Icon(
+                  Icons.close,
+                  size: 14,
+                  color: fgColor.withAlpha(180),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    if (onTap == null) return content;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: content,
+      ),
+    );
+  }
 }
