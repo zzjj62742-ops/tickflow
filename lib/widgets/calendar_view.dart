@@ -290,7 +290,7 @@ class _CalendarViewState extends State<CalendarView> {
     int numWeeks,
   ) {
     final cs = Theme.of(context).colorScheme;
-    final borderColor = cs.outlineVariant.withAlpha(160);
+    final borderColor = cs.outlineVariant.withAlpha(110);
 
     return Expanded(
       child: Padding(
@@ -336,18 +336,29 @@ class _CalendarViewState extends State<CalendarView> {
                           padding: const EdgeInsets.all(5),
                           decoration: BoxDecoration(
                             color: !inMonth
-                                ? cs.surfaceContainerLowest.withAlpha(120)
+                                ? cs.surfaceContainerLowest.withAlpha(110)
                                 : (isSelected
-                                    ? cs.primary.withAlpha(14)
+                                    ? cs.primary.withAlpha(16)
                                     : null),
-                            border: Border(
-                              right: colIdx < 6
-                                  ? BorderSide(color: borderColor, width: 0.8)
-                                  : BorderSide.none,
-                              bottom: weekIdx < numWeeks - 1
-                                  ? BorderSide(color: borderColor, width: 0.8)
-                                  : BorderSide.none,
-                            ),
+                            border: isSelected
+                                ? Border.all(
+                                    color: cs.primary.withAlpha(140),
+                                    width: 1.4,
+                                  )
+                                : Border(
+                                    right: colIdx < 6
+                                        ? BorderSide(
+                                            color: borderColor,
+                                            width: 0.8,
+                                          )
+                                        : BorderSide.none,
+                                    bottom: weekIdx < numWeeks - 1
+                                        ? BorderSide(
+                                            color: borderColor,
+                                            width: 0.8,
+                                          )
+                                        : BorderSide.none,
+                                  ),
                           ),
                           child: date == null
                               ? const SizedBox.shrink()
@@ -409,21 +420,21 @@ class _CalendarViewState extends State<CalendarView> {
                                                 ),
                                                 padding:
                                                     const EdgeInsets.symmetric(
-                                                  horizontal: 5,
-                                                  vertical: 2,
+                                                  horizontal: 6,
+                                                  vertical: 2.5,
                                                 ),
                                                 decoration: BoxDecoration(
                                                   color: t.isCompleted
                                                       ? cs.surfaceContainerHighest
-                                                      : c.withAlpha(32),
+                                                      : c.withAlpha(26),
                                                   borderRadius:
-                                                      BorderRadius.circular(4),
+                                                      BorderRadius.circular(6),
                                                   border: Border(
                                                     left: BorderSide(
                                                       color: t.isCompleted
                                                           ? cs.outline
                                                           : c,
-                                                      width: 2.5,
+                                                      width: 3,
                                                     ),
                                                   ),
                                                 ),
@@ -434,6 +445,7 @@ class _CalendarViewState extends State<CalendarView> {
                                                       TextOverflow.ellipsis,
                                                   style: TextStyle(
                                                     fontSize: 11,
+                                                    fontWeight: FontWeight.w500,
                                                     decoration: t.isCompleted
                                                         ? TextDecoration
                                                             .lineThrough
@@ -520,12 +532,16 @@ class _CalendarViewState extends State<CalendarView> {
                 onPressed: _nextMonth,
               ),
               const SizedBox(width: 8),
-              OutlinedButton(
-                style: OutlinedButton.styleFrom(
+              FilledButton.tonal(
+                style: FilledButton.styleFrom(
                   visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
                 onPressed: _goToday,
-                child: const Text('今天'),
+                child: const Text('今天', style: TextStyle(fontSize: 12)),
               ),
               const Spacer(),
               if (widget.isWide)
@@ -626,27 +642,43 @@ class _CalendarViewState extends State<CalendarView> {
                       ),
                       child: Column(
                         children: [
-                          Text(
-                            '$dayNum',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: isToday || isSelected
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
-                              color: isToday ? cs.primary : cs.onSurface,
+                          Container(
+                            width: 22,
+                            height: 22,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: isToday ? cs.primary : Colors.transparent,
+                            ),
+                            child: Text(
+                              '$dayNum',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: isToday || isSelected
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                                color: isToday ? Colors.white : cs.onSurface,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 2),
                           ...dayTasks.take(2).map(
                                 (t) => Container(
                                   width: double.infinity,
-                                  margin: const EdgeInsets.only(bottom: 1),
+                                  margin: const EdgeInsets.only(bottom: 1.5),
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 2,
+                                    horizontal: 3,
+                                    vertical: 0.5,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: _chipColor(t, cs).withAlpha(45),
-                                    borderRadius: BorderRadius.circular(2),
+                                    color: _chipColor(t, cs).withAlpha(32),
+                                    borderRadius: BorderRadius.circular(3),
+                                    border: Border(
+                                      left: BorderSide(
+                                        color: _chipColor(t, cs),
+                                        width: 2,
+                                      ),
+                                    ),
                                   ),
                                   child: Text(
                                     t.title,

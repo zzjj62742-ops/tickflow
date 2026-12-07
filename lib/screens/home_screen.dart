@@ -305,38 +305,72 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        child: ListTile(
-          dense: true,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          selected: selected,
-          selectedTileColor: cs.primary.withAlpha(26),
-          leading: Icon(icon, size: 20, color: iconColor),
-          title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-          trailing: trailing ??
-              SizedBox(
-                width: 24,
-                child: count > 0
-                    ? Text(
-                        '$count',
-                        textAlign: TextAlign.right,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onSurface.withAlpha(140),
-                        ),
-                      )
-                    : null,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Stack(
+            children: [
+              ListTile(
+                dense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                selected: selected,
+                selectedTileColor: cs.primary.withAlpha(18),
+                leading: Icon(icon, size: 20, color: iconColor),
+                title: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+                trailing: trailing ??
+                    SizedBox(
+                      width: 24,
+                      child: count > 0
+                          ? Text(
+                              '$count',
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: selected
+                                    ? cs.primary
+                                    : cs.onSurface.withAlpha(140),
+                                fontWeight: selected
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                              ),
+                            )
+                          : null,
+                    ),
+                onTap: () {
+                  if (_isMultiSelectMode) {
+                    setState(() {
+                      _isMultiSelectMode = false;
+                      _batchSelectedIds.clear();
+                    });
+                  }
+                  onTap();
+                  closeIfDrawer();
+                },
               ),
-          onTap: () {
-            if (_isMultiSelectMode) {
-              setState(() {
-                _isMultiSelectMode = false;
-                _batchSelectedIds.clear();
-              });
-            }
-            onTap();
-            closeIfDrawer();
-          },
+              if (selected)
+                Positioned(
+                  left: 0,
+                  top: 7,
+                  bottom: 7,
+                  width: 3,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: cs.primary,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       );
     }
@@ -735,10 +769,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       hintText: '+ 快速添加任务到「${ctrl.currentSectionTitle}」，回车保存',
                       isDense: true,
                       filled: true,
-                      fillColor: cs.surfaceContainerHighest.withAlpha(110),
+                      fillColor: Theme.of(context).cardColor,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide.none,
+                        borderSide: BorderSide(
+                          color: cs.outlineVariant.withAlpha(130),
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(
+                          color: cs.outlineVariant.withAlpha(130),
+                        ),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(
+                          color: cs.primary,
+                          width: 1.5,
+                        ),
                       ),
                     ),
                     onSubmitted: (val) async {

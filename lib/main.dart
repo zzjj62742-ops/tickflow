@@ -59,12 +59,36 @@ class _TickFlowAppState extends State<TickFlowApp> {
         ),
         scaffoldBackgroundColor: const Color(0xFFF6F7FB),
         cardColor: Colors.white,
+        scrollbarTheme: ScrollbarThemeData(
+          thickness: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.hovered) ? 6.0 : 4.0,
+          ),
+          radius: const Radius.circular(8),
+          thumbColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.hovered)
+                ? Colors.black26
+                : Colors.black12,
+          ),
+          trackVisibility: const WidgetStatePropertyAll(false),
+        ),
       ),
       darkTheme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
           seedColor: seed,
           brightness: Brightness.dark,
+        ),
+        scrollbarTheme: ScrollbarThemeData(
+          thickness: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.hovered) ? 6.0 : 4.0,
+          ),
+          radius: const Radius.circular(8),
+          thumbColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.hovered)
+                ? Colors.white30
+                : Colors.white12,
+          ),
+          trackVisibility: const WidgetStatePropertyAll(false),
         ),
       ),
       home: HomeScreen(controller: _controller),
