@@ -79,15 +79,17 @@ jobs:
                   f"    {inject}\n    <application",
                   1,
               )
-          receivers = """        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
-        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED"/>
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
-                <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
-                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
-            </intent-filter>
-        </receiver>"""
+          receivers = (
+              '        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />\n'
+              '        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">\n'
+              '            <intent-filter>\n'
+              '                <action android:name="android.intent.action.BOOT_COMPLETED"/>\n'
+              '                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>\n'
+              '                <action android:name="android.intent.action.QUICKBOOT_POWERON"/>\n'
+              '                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>\n'
+              '            </intent-filter>\n'
+              '        </receiver>'
+          )
           if "ScheduledNotificationBootReceiver" not in manifest:
               manifest = manifest.replace(
                   "    </application>",
@@ -127,16 +129,18 @@ jobs:
               Path("android/app/tickflow-release.p12").write_bytes(
                   base64.b64decode(ks_b64)
               )
-              signing_block = f"""    signingConfigs {{
-        release {{
-            storeFile file("tickflow-release.p12")
-            storeType "PKCS12"
-            storePassword "{ks_pwd}"
-            keyAlias "{ks_alias}"
-            keyPassword "{key_pwd}"
-        }}
-    }}
-    buildTypes {{"""
+              signing_block = (
+                  '    signingConfigs {\n'
+                  '        release {\n'
+                  '            storeFile file("tickflow-release.p12")\n'
+                  '            storeType "PKCS12"\n'
+                  f'            storePassword "{ks_pwd}"\n'
+                  f'            keyAlias "{ks_alias}"\n'
+                  f'            keyPassword "{key_pwd}"\n'
+                  '        }\n'
+                  '    }\n'
+                  '    buildTypes {'
+              )
               gradle = gradle.replace("    buildTypes {", signing_block, 1)
               gradle = gradle.replace(
                   "signingConfig signingConfigs.debug",
