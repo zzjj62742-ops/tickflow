@@ -121,10 +121,10 @@ jobs:
                   1,
               )
 
-          ks_b64 = os.environ.get("ANDROID_KEYSTORE_BASE64", "").strip()
-          ks_pwd = os.environ.get("ANDROID_KEYSTORE_PASSWORD", "").strip()
-          ks_alias = os.environ.get("ANDROID_KEY_ALIAS", "").strip()
-          key_pwd = os.environ.get("ANDROID_KEY_PASSWORD", "").strip()
+          ks_b64 = os.environ.get("ANDROID_KEYSTORE_BASE64", "").lstrip("\ufeff").strip()
+          ks_pwd = os.environ.get("ANDROID_KEYSTORE_PASSWORD", "").lstrip("\ufeff").strip()
+          ks_alias = os.environ.get("ANDROID_KEY_ALIAS", "").lstrip("\ufeff").strip()
+          key_pwd = os.environ.get("ANDROID_KEY_PASSWORD", "").lstrip("\ufeff").strip()
           if ks_b64 and ks_pwd and ks_alias and key_pwd:
               Path("android/app/tickflow-release.p12").write_bytes(
                   base64.b64decode(ks_b64)
