@@ -183,15 +183,19 @@ class DesktopService with WindowListener, TrayListener {
     if (!Platform.isWindows) return;
     windowManager.removeListener(this);
     trayManager.removeListener(this);
+    // Hide the window immediately so exit feels instant
     try {
-      await _instanceServer?.close();
-      _instanceServer = null;
+      await windowManager.hide();
     } catch (_) {}
+    // Clean up tray icon and single-instance socket in parallel (bounded wait)
     try {
-      await trayManager.destroy();
+      await Future.wait([
+        trayManager.destroy(),
+        if (_instanceServer != null) _instanceServer!.close(),
+      ]).timeout(const Duration(milliseconds: 400));
     } catch (_) {}
-    await windowManager.setPreventClose(false);
-    await windowManager.destroy();
+    _instanceServer = null;
+    exit(0);
   }
 
   @override
