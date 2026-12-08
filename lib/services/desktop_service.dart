@@ -14,15 +14,57 @@ class DesktopService with WindowListener, TrayListener {
   static const _runRegKey =
       r'HKCU\Software\Microsoft\Windows\CurrentVersion\Run';
   static const _runValueName = 'TickFlow';
+  static const _singleInstancePort = 48723;
 
   bool _autoStart = true;
   bool _minimizeToTray = true;
   bool _trayReady = false;
+  ServerSocket? _instanceServer;
   Future<void> Function()? _onSyncCallback;
   VoidCallback? _onWindowShownCallback;
 
   bool get autoStart => _autoStart;
   bool get minimizeToTray => _minimizeToTray;
+
+  /// Ensures only one TickFlow instance runs on Windows.
+  /// If another instance is already running, asks it to show & focus its window
+  /// and returns false so the duplicate process can exit immediately.
+  Future<bool> ensureSingleInstance() async {
+    if (!Platform.isWindows) return true;
+    try {
+      final server = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        _singleInstancePort,
+      );
+      _instanceServer = server;
+      server.listen((socket) {
+        socket.listen(
+          (data) {
+            final msg = String.fromCharCodes(data).trim();
+            if (msg.contains('SHOW')) {
+              showWindow();
+            }
+          },
+          onDone: () => socket.destroy(),
+          onError: (_) => socket.destroy(),
+        );
+      });
+      return true;
+    } on SocketException {
+      // Another instance is already holding the lock; wake it up.
+      try {
+        final socket = await Socket.connect(
+          InternetAddress.loopbackIPv4,
+          _singleInstancePort,
+          timeout: const Duration(seconds: 1),
+        );
+        socket.write('SHOW\n');
+        await socket.flush();
+        await socket.close();
+      } catch (_) {}
+      return false;
+    }
+  }
 
   Future<void> initWindow() async {
     if (!Platform.isWindows) return;
@@ -141,6 +183,10 @@ class DesktopService with WindowListener, TrayListener {
     if (!Platform.isWindows) return;
     windowManager.removeListener(this);
     trayManager.removeListener(this);
+    try {
+      await _instanceServer?.close();
+      _instanceServer = null;
+    } catch (_) {}
     try {
       await trayManager.destroy();
     } catch (_) {}

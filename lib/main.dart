@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -7,6 +9,10 @@ import 'state/app_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final isPrimary = await DesktopService.instance.ensureSingleInstance();
+  if (!isPrimary) {
+    exit(0);
+  }
   await DesktopService.instance.initWindow();
   runApp(const TickFlowApp());
 }
