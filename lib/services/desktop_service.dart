@@ -1,6 +1,9 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
@@ -14,34 +17,52 @@ class DesktopService with WindowListener, TrayListener {
   static const _runRegKey =
       r'HKCU\Software\Microsoft\Windows\CurrentVersion\Run';
   static const _runValueName = 'TickFlow';
-  static const _singleInstancePort = 48723;
 
   bool _autoStart = true;
   bool _minimizeToTray = true;
   bool _trayReady = false;
   ServerSocket? _instanceServer;
+  RandomAccessFile? _lockFile;
   Future<void> Function()? _onSyncCallback;
   VoidCallback? _onWindowShownCallback;
 
   bool get autoStart => _autoStart;
   bool get minimizeToTray => _minimizeToTray;
 
-  /// Ensures only one TickFlow instance runs on Windows.
-  /// If another instance is already running, asks it to show & focus its window
-  /// and returns false so the duplicate process can exit immediately.
+  String _generateToken() {
+    final rng = Random.secure();
+    return List.generate(16, (_) => rng.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  /// Ensures only one TickFlow instance runs on Windows using an OS-level
+  /// exclusive lock file + ephemeral loopback wake-up port.
   Future<bool> ensureSingleInstance() async {
     if (!Platform.isWindows) return true;
+
+    final appDir = await getApplicationDocumentsDirectory();
+    final lockDir = Directory(p.join(appDir.path, 'TickFlow'));
+    if (!await lockDir.exists()) {
+      await lockDir.create(recursive: true);
+    }
+    final lockPath = p.join(lockDir.path, 'instance.lock');
+    final portPath = p.join(lockDir.path, 'instance.port');
+
+    RandomAccessFile? raf;
     try {
-      final server = await ServerSocket.bind(
-        InternetAddress.loopbackIPv4,
-        _singleInstancePort,
-      );
+      raf = File(lockPath).openSync(mode: FileMode.write);
+      raf.lockSync(FileLock.exclusive);
+      _lockFile = raf;
+
+      final token = _generateToken();
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       _instanceServer = server;
+      await File(portPath).writeAsString('${server.port}:$token', flush: true);
+
       server.listen((socket) {
         socket.listen(
           (data) {
             final msg = String.fromCharCodes(data).trim();
-            if (msg.contains('SHOW')) {
+            if (msg == 'SHOW:$token') {
               showWindow();
             }
           },
@@ -50,17 +71,31 @@ class DesktopService with WindowListener, TrayListener {
         );
       });
       return true;
-    } on SocketException {
+    } on FileSystemException {
+      try {
+        raf?.closeSync();
+      } catch (_) {}
       // Another instance is already holding the lock; wake it up.
       try {
-        final socket = await Socket.connect(
-          InternetAddress.loopbackIPv4,
-          _singleInstancePort,
-          timeout: const Duration(seconds: 1),
-        );
-        socket.write('SHOW\n');
-        await socket.flush();
-        await socket.close();
+        final portFile = File(portPath);
+        if (await portFile.exists()) {
+          final raw = (await portFile.readAsString()).trim();
+          final parts = raw.split(':');
+          if (parts.length == 2) {
+            final port = int.tryParse(parts[0]);
+            final token = parts[1];
+            if (port != null && port > 0) {
+              final socket = await Socket.connect(
+                InternetAddress.loopbackIPv4,
+                port,
+                timeout: const Duration(seconds: 1),
+              );
+              socket.write('SHOW:$token\n');
+              await socket.flush();
+              await socket.close();
+            }
+          }
+        }
       } catch (_) {}
       return false;
     }
@@ -195,6 +230,11 @@ class DesktopService with WindowListener, TrayListener {
       ]).timeout(const Duration(milliseconds: 400));
     } catch (_) {}
     _instanceServer = null;
+    try {
+      _lockFile?.unlockSync();
+      _lockFile?.closeSync();
+    } catch (_) {}
+    _lockFile = null;
     exit(0);
   }
 

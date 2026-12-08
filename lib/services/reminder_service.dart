@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -21,6 +22,7 @@ class ReminderService {
     if (_initialized) return;
     try {
       tz_data.initializeTimeZones();
+      _configureLocalTimeZone();
     } catch (_) {}
 
     if (Platform.isAndroid) {
@@ -38,6 +40,30 @@ class ReminderService {
     }
 
     _initialized = true;
+  }
+
+  void _configureLocalTimeZone() {
+    final now = DateTime.now();
+    final offsetMs = now.timeZoneOffset.inMilliseconds;
+    final tzName = now.timeZoneName;
+
+    // Prefer Asia/Shanghai for UTC+8 Chinese locale / CST
+    if (offsetMs == 8 * 3600 * 1000 &&
+        (tzName == 'CST' ||
+            tzName.contains('中国') ||
+            tzName.contains('China'))) {
+      try {
+        tz.setLocalLocation(tz.getLocation('Asia/Shanghai'));
+        return;
+      } catch (_) {}
+    }
+
+    for (final loc in tz.timeZoneDatabase.locations.values) {
+      if (loc.currentTimeZone.offset == offsetMs) {
+        tz.setLocalLocation(loc);
+        return;
+      }
+    }
   }
 
   int _notificationId(String taskId) => taskId.hashCode & 0x7FFFFFFF;
@@ -87,7 +113,10 @@ class ReminderService {
     if (!Platform.isAndroid || !_initialized) return;
     await _plugin.cancelAll();
     for (final task in tasks) {
-      if (!task.isCompleted && !task.isDeleted && task.reminderAt != null) {
+      if (!task.isCompleted &&
+          !task.isTrashed &&
+          !task.isDeleted &&
+          task.reminderAt != null) {
         await scheduleForTask(task);
       }
     }
@@ -105,21 +134,26 @@ class ReminderService {
     final safeTitle = xmlEscape(title.trim().isEmpty ? '轻滴清单提醒' : title.trim());
     final safeBody =
         xmlEscape(body.trim().isEmpty ? '您有一条待办任务到期提醒' : body.trim());
+    final toastXml =
+        "<toast><visual><binding template='ToastGeneric'><text>$safeTitle</text><text>$safeBody</text></binding></visual><audio src='ms-winsoundevent:Notification.Reminder'/></toast>";
+    final toastXmlB64 = base64Encode(utf8.encode(toastXml));
 
-    final psScript = '''
+    const psScript = r'''
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
-\$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
-\$xml.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$safeTitle</text><text>$safeBody</text></binding></visual><audio src='ms-winsoundevent:Notification.Reminder'/></toast>")
-\$toast = New-Object Windows.UI.Notifications.ToastNotification \$xml
-\$notifier = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe')
-\$notifier.Show(\$toast)
+$xmlStr = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($env:TICKFLOW_TOAST_XML_B64))
+$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+$xml.LoadXml($xmlStr)
+$toast = New-Object Windows.UI.Notifications.ToastNotification $xml
+$notifier = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe')
+$notifier.Show($toast)
 ''';
 
     try {
       await Process.run(
         'powershell',
         ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', psScript],
+        environment: {'TICKFLOW_TOAST_XML_B64': toastXmlB64},
       );
     } catch (_) {
       // Ignore if Windows toast service is unavailable

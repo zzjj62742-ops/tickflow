@@ -1,7 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:tickflow/models/attachment_item.dart';
 import 'package:tickflow/models/task_item.dart';
 import 'package:tickflow/services/sync_service.dart';
+import 'package:tickflow/services/webdav_client.dart';
 
 void main() {
   group('RepeatRule', () {
@@ -84,6 +89,37 @@ void main() {
       final byId = {for (final m in merged) m.id: m};
       expect(byId['a']!.title, 'Remote New');
       expect(byId['b']!.title, 'Local New');
+    });
+  });
+
+  group('WebDavClient optimistic locking', () {
+    test('sends If-Match header and throws WebDavException(412) on conflict',
+        () async {
+      String? capturedIfMatch;
+      final mockClient = MockClient((request) async {
+        capturedIfMatch = request.headers['If-Match'];
+        return http.Response('Precondition Failed', 412);
+      });
+
+      final client = WebDavClient(
+        baseUrl: 'https://dav.example.com/dav/',
+        username: 'user',
+        password: 'pwd',
+        client: mockClient,
+      );
+
+      await expectLater(
+        client.uploadBytes(
+          'TickFlow/sync_data.json',
+          Uint8List.fromList([1, 2, 3]),
+          ifMatch: '"etag-v1"',
+        ),
+        throwsA(
+          isA<WebDavException>().having((e) => e.statusCode, 'statusCode', 412),
+        ),
+      );
+      expect(capturedIfMatch, '"etag-v1"');
+      client.close();
     });
   });
 }

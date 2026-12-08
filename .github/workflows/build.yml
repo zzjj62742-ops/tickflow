@@ -3,7 +3,11 @@ name: Build Windows & Android
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-android:
@@ -32,9 +36,16 @@ jobs:
           rm -f test/widget_test.dart
 
       - name: Configure Android permissions, icons & desugaring
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           python3 -m pip install --quiet pillow
           python3 - << 'EOF'
+          import base64
+          import os
           from pathlib import Path
           from PIL import Image
 
@@ -68,10 +79,25 @@ jobs:
                   f"    {inject}\n    <application",
                   1,
               )
+          receivers = """        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>"""
+          if "ScheduledNotificationBootReceiver" not in manifest:
+              manifest = manifest.replace(
+                  "    </application>",
+                  f"{receivers}\n    </application>",
+                  1,
+              )
           manifest = manifest.replace('android:label="tickflow"', 'android:label="轻滴清单"')
           manifest_path.write_text(manifest, encoding="utf-8")
 
-          # 3. Patch android/app/build.gradle for coreLibraryDesugaring & disable R8 shrinking crashes
+          # 3. Patch android/app/build.gradle for coreLibraryDesugaring, signing & disable R8 shrinking crashes
           gradle_path = Path("android/app/build.gradle")
           gradle = gradle_path.read_text(encoding="utf-8")
           if "coreLibraryDesugaringEnabled" not in gradle:
@@ -92,6 +118,31 @@ jobs:
                   "release {\n            minifyEnabled false\n            shrinkResources false",
                   1,
               )
+
+          ks_b64 = os.environ.get("ANDROID_KEYSTORE_BASE64", "").strip()
+          ks_pwd = os.environ.get("ANDROID_KEYSTORE_PASSWORD", "").strip()
+          ks_alias = os.environ.get("ANDROID_KEY_ALIAS", "").strip()
+          key_pwd = os.environ.get("ANDROID_KEY_PASSWORD", "").strip()
+          if ks_b64 and ks_pwd and ks_alias and key_pwd:
+              Path("android/app/tickflow-release.p12").write_bytes(
+                  base64.b64decode(ks_b64)
+              )
+              signing_block = f"""    signingConfigs {{
+        release {{
+            storeFile file("tickflow-release.p12")
+            storeType "PKCS12"
+            storePassword "{ks_pwd}"
+            keyAlias "{ks_alias}"
+            keyPassword "{key_pwd}"
+        }}
+    }}
+    buildTypes {{"""
+              gradle = gradle.replace("    buildTypes {", signing_block, 1)
+              gradle = gradle.replace(
+                  "signingConfig signingConfigs.debug",
+                  "signingConfig signingConfigs.release",
+              )
+
           if "desugar_jdk_libs" not in gradle:
               if "dependencies {" in gradle:
                   gradle = gradle.replace(
@@ -142,6 +193,17 @@ jobs:
           Remove-Item -Force -ErrorAction SilentlyContinue test\widget_test.dart
           Copy-Item -Force assets\app_icon.ico windows\runner\resources\app_icon.ico
 
+      - name: Ensure C++ ATL for flutter_secure_storage
+        shell: pwsh
+        run: |
+          $atl = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio\2022" -Filter "atlbase.h" -Recurse -ErrorAction SilentlyContinue
+          if (-not $atl) {
+            & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe" modify `
+              --installPath "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise" `
+              --add Microsoft.VisualStudio.Component.VC.ATL.143 `
+              --quiet --norestart --force
+          }
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -157,3 +219,34 @@ jobs:
         with:
           name: TickFlow-Windows-x64
           path: TickFlow-Windows-x64.zip
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ build-android, build-windows ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: TickFlow-Android-APK
+          path: dist
+
+      - name: Download Windows ZIP
+        uses: actions/download-artifact@v4
+        with:
+          name: TickFlow-Windows-x64
+          path: dist
+
+      - name: Upload assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          mv dist/app-release.apk "dist/TickFlow-Android-${TAG_NAME}.apk"
+          mv dist/TickFlow-Windows-x64.zip "dist/TickFlow-Windows-x64-${TAG_NAME}.zip"
+          if gh release view "${TAG_NAME}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "${TAG_NAME}" "dist/TickFlow-Android-${TAG_NAME}.apk" "dist/TickFlow-Windows-x64-${TAG_NAME}.zip" --repo "${{ github.repository }}" --clobber
+          else
+            gh release create "${TAG_NAME}" "dist/TickFlow-Android-${TAG_NAME}.apk" "dist/TickFlow-Windows-x64-${TAG_NAME}.zip" --repo "${{ github.repository }}" --title "${TAG_NAME}" --generate-notes
+          fi

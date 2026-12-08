@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -215,6 +216,29 @@ if ([System.Windows.Forms.Clipboard]::ContainsImage()) {
     return savePath;
   }
 
+  Future<void> cleanupClipboardTempFiles({
+    Duration maxAge = const Duration(hours: 24),
+  }) async {
+    try {
+      final tempDir =
+          Directory(p.join(Directory.systemTemp.path, 'tickflow_clip_files'));
+      if (!await tempDir.exists()) return;
+      final cutoff = DateTime.now().subtract(maxAge);
+      await for (final entity in tempDir.list()) {
+        if (entity is File) {
+          try {
+            final stat = await entity.stat();
+            if (stat.modified.isBefore(cutoff)) {
+              await entity.delete();
+            }
+          } catch (_) {
+            // Ignore locked or already-removed temp files
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
   /// Copy image (bitmap) or file (FileDropList) to Windows clipboard.
   Future<bool> copyAttachmentToWindowsClipboard(AttachmentItem item) async {
     if (!Platform.isWindows) return false;
@@ -234,6 +258,7 @@ Add-Type -AssemblyName System.Drawing
 Write-Output 'COPIED'
 ''';
     } else {
+      unawaited(cleanupClipboardTempFiles());
       // Copy via a temp file with the original readable file name so pasting into WeChat/Explorer keeps the original name!
       final tempDir =
           Directory(p.join(Directory.systemTemp.path, 'tickflow_clip_files'));

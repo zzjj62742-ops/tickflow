@@ -161,14 +161,19 @@ class WebDavClient {
     String relativePath,
     Uint8List bytes, {
     String contentType = 'application/octet-stream',
+    String? ifMatch,
   }) async {
     final headers = {
       ..._authHeaders,
       'Content-Type': contentType,
+      if (ifMatch != null && ifMatch.isNotEmpty) 'If-Match': ifMatch,
     };
     final res = await _client
         .put(_resolve(relativePath), headers: headers, body: bytes)
         .timeout(const Duration(seconds: 90));
+    if (res.statusCode == 412) {
+      throw WebDavException('远端数据已被其他设备更新，请重试合并', statusCode: 412);
+    }
     if (res.statusCode == 401 || res.statusCode == 403) {
       throw WebDavException('上传认证失败，请检查 WebDAV 账号密码', statusCode: res.statusCode);
     }

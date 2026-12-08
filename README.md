@@ -72,12 +72,10 @@
 
 ## 获取安装包 / 自行构建
 
-本项目已配置 GitHub Actions 自动构建（[.github/workflows/build.yml](.github/workflows/build.yml)），无需在本地配置 Flutter 或 Android SDK：
-
-1. Fork 本仓库，或在仓库顶部的 **Actions** 页面查看最新一次绿色构建记录。
-2. 在页面底部的 **Artifacts** 中下载对应平台安装包：
-   - **`TickFlow-Windows-x64`**：解压后直接运行 `tickflow.exe`。
-   - **`TickFlow-Android-APK`**：传至安卓手机直接安装 `app-release.apk`。
+1. 前往仓库右侧 **[Releases](../../releases)** 页面，直接下载最新版本的安装包（推荐，永久保存）：
+   - **`TickFlow-Windows-x64-*.zip`**：解压后直接运行 `tickflow.exe`。
+   - **`TickFlow-Android-*.apk`**：传至安卓手机直接安装（已配置固定签名，新版可直接覆盖升级）。
+2. 也可在仓库顶部的 **Actions** 页面查看最新一次绿色构建记录，在底部的 **Artifacts** 中下载临时构建产物。
 
 如需本地开发运行（需 Flutter `3.27.x`）：
 
@@ -95,3 +93,13 @@ flutter run -d android   # 运行 Android 端
 - **本地存储**：`sqflite`（Android） / `sqflite_common_ffi`（Windows）、`shared_preferences`
 - **桌面能力**：`window_manager`、`tray_manager`、`desktop_drop`
 - **通知与文件**：`flutter_local_notifications`、`file_picker`、`open_filex`、`http`（WebDAV）
+
+---
+
+## 更新日志
+
+完整版本更新记录请参阅 [CHANGELOG.md](CHANGELOG.md)。
+
+---
+
+Copyright © 2026 All Rights Reserved. 本项目代码仅作展示，保留所有权利，未经许可禁止商用或二次分发。

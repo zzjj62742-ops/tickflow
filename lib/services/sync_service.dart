@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/attachment_item.dart';
@@ -74,12 +75,13 @@ class SyncService {
     final sortedAttachments = [...attachments]
       ..sort((a, b) => a.id.compareTo(b.id));
 
-    return jsonEncode({
+    final rawJson = jsonEncode({
       'lists': sortedLists.map((e) => e.toJson()).toList(),
       'tasks': sortedTasks.map((e) => e.toJson()).toList(),
       'subtasks': sortedSubtasks.map((e) => e.toJson()).toList(),
       'attachments': sortedAttachments.map((e) => e.toJson()).toList(),
     });
+    return sha256.convert(utf8.encode(rawJson)).toString();
   }
 
   Future<SyncResult> syncNow(WebDavConfig config) async {
@@ -90,7 +92,15 @@ class SyncService {
         syncedAt: DateTime.now(),
       );
     }
+    // Retry once on HTTP 412 (optimistic lock conflict when two devices sync simultaneously)
+    final first = await _syncOnce(config);
+    if (!first.success && first.message.contains('WebDAV (412)')) {
+      return _syncOnce(config);
+    }
+    return first;
+  }
 
+  Future<SyncResult> _syncOnce(WebDavConfig config) async {
     final client = WebDavClient(
       baseUrl: config.serverUrl,
       username: config.username,
@@ -104,6 +114,13 @@ class SyncService {
       final attachmentsFolder = '$folder/attachments';
       final dataFile = '$folder/sync_data.json';
       final folderCacheKey = '${config.serverUrl}|${config.username}|$folder';
+      final scope =
+          sha256.convert(utf8.encode(folderCacheKey)).toString().substring(0, 16);
+      final syncedAttachmentsKey = '${_kSyncedAttachmentsKey}_$scope';
+      final cleanedDeletedAttachmentsKey =
+          '${_kCleanedDeletedAttachmentsKey}_$scope';
+      final lastRemoteEtagKey = '${_kLastRemoteEtagKey}_$scope';
+      final lastSyncedLocalDigestKey = '${_kLastSyncedLocalDigestKey}_$scope';
 
       // Ensure remote directories only once per app session
       if (!_ensuredFolders.contains(folderCacheKey)) {
@@ -128,11 +145,11 @@ class SyncService {
 
       final prefs = await SharedPreferences.getInstance();
       final knownRemoteAttachments =
-          (prefs.getStringList(_kSyncedAttachmentsKey) ?? []).toSet();
+          (prefs.getStringList(syncedAttachmentsKey) ?? []).toSet();
       final cleanedDeletedAttachments =
-          (prefs.getStringList(_kCleanedDeletedAttachmentsKey) ?? []).toSet();
-      final lastRemoteEtag = prefs.getString(_kLastRemoteEtagKey);
-      final lastSyncedLocalDigest = prefs.getString(_kLastSyncedLocalDigestKey);
+          (prefs.getStringList(cleanedDeletedAttachmentsKey) ?? []).toSet();
+      final lastRemoteEtag = prefs.getString(lastRemoteEtagKey);
+      final lastSyncedLocalDigest = prefs.getString(lastSyncedLocalDigestKey);
 
       final attachmentSvc = AttachmentService.instance;
       var hasPendingAttachmentWork = false;
@@ -285,7 +302,7 @@ class SyncService {
 
       if (knownChanged) {
         await prefs.setStringList(
-          _kSyncedAttachmentsKey,
+          syncedAttachmentsKey,
           knownRemoteAttachments.toList(),
         );
       }
@@ -319,7 +336,7 @@ class SyncService {
 
       if (cleanedChanged) {
         await prefs.setStringList(
-          _kCleanedDeletedAttachmentsKey,
+          cleanedDeletedAttachmentsKey,
           cleanedDeletedAttachments.toList(),
         );
       }
@@ -360,15 +377,16 @@ class SyncService {
           dataFile,
           jsonBytes,
           contentType: 'application/json; charset=utf-8',
+          ifMatch: hasRemoteSnapshot ? downloadRes.etag : null,
         );
       }
 
       // Persist ETag & synced local digest so idle polls return HTTP 304 (0 bytes)
-      await prefs.setString(_kLastSyncedLocalDigestKey, finalDigest);
+      await prefs.setString(lastSyncedLocalDigestKey, finalDigest);
       if (finalEtag != null && finalEtag.isNotEmpty) {
-        await prefs.setString(_kLastRemoteEtagKey, finalEtag);
+        await prefs.setString(lastRemoteEtagKey, finalEtag);
       } else {
-        await prefs.remove(_kLastRemoteEtagKey);
+        await prefs.remove(lastRemoteEtagKey);
       }
 
       final now = DateTime.now();

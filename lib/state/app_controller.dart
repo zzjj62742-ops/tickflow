@@ -200,7 +200,7 @@ class AppController extends ChangeNotifier {
     } catch (_) {}
     try {
       _webDavConfig = await SettingsService.instance.loadWebDavConfig();
-      await _reloadFromDb();
+      await _reloadFromDb(rescheduleReminders: true);
     } catch (_) {}
 
     _isLoading = false;
@@ -232,12 +232,14 @@ class AppController extends ChangeNotifier {
     unawaited(syncNow(silent: true));
   }
 
-  Future<void> _reloadFromDb() async {
+  Future<void> _reloadFromDb({bool rescheduleReminders = false}) async {
     _lists = await _db.getAllLists();
     _tasks = await _db.getAllTasks();
     _subtasks = await _db.getAllSubtasks();
     _attachments = await _db.getAllAttachments();
-    await ReminderService.instance.rescheduleAll(_tasks);
+    if (rescheduleReminders) {
+      await ReminderService.instance.rescheduleAll(_tasks);
+    }
   }
 
   void selectSmartFilter(SmartFilter filter) {
@@ -348,7 +350,7 @@ class AppController extends ChangeNotifier {
       _activeSmartFilter = SmartFilter.all;
       _activeListId = null;
     }
-    await _reloadFromDb();
+    await _reloadFromDb(rescheduleReminders: true);
     notifyListeners();
     _scheduleAutoSync();
   }
@@ -440,6 +442,21 @@ class AppController extends ChangeNotifier {
         );
         await _db.upsertTask(nextTask);
         await ReminderService.instance.scheduleForTask(nextTask);
+
+        // Clone subtasks to the next occurrence (reset to incomplete)
+        final existingSubtasks = subtasksForTask(task.id);
+        for (final sub in existingSubtasks) {
+          await _db.upsertSubtask(
+            SubtaskItem(
+              id: _uuid.v4(),
+              taskId: nextTask.id,
+              title: sub.title,
+              isCompleted: false,
+              sortOrder: sub.sortOrder,
+              updatedAt: now,
+            ),
+          );
+        }
       }
     } else {
       final updated = task.copyWith(
@@ -653,7 +670,7 @@ class AppController extends ChangeNotifier {
       _lastSyncFailed = false;
       _webDavConfig = _webDavConfig.copyWith(lastSyncAt: result.syncedAt);
       if (result.dataChanged) {
-        await _reloadFromDb();
+        await _reloadFromDb(rescheduleReminders: true);
       }
     } else {
       _lastSyncFailed = true;
@@ -730,7 +747,7 @@ class AppController extends ChangeNotifier {
       }
     }
 
-    await _reloadFromDb();
+    await _reloadFromDb(rescheduleReminders: true);
     notifyListeners();
     _scheduleAutoSync();
     return '已成功恢复 $listCount 个清单、$taskCount 条任务';
