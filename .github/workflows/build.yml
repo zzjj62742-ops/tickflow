@@ -134,6 +134,7 @@ jobs:
                   [
                       "keytool",
                       "-list",
+                      "-v",
                       "-keystore",
                       str(p12_path),
                       "-storetype",
@@ -145,19 +146,35 @@ jobs:
                   text=True,
                   check=True,
               )
-              aliases = re.findall(
-                  r"^([^,\r\n]+),\s*[^,\r\n]+,\s*PrivateKeyEntry,",
-                  kt.stdout,
-                  flags=re.MULTILINE,
+              aliases = [
+                  m.strip()
+                  for m in re.findall(r"^Alias name:\s*(.+)$", kt.stdout, flags=re.MULTILINE)
+                  if m.strip()
+              ]
+              assert aliases, f"No alias found in keystore. keytool output:\n{kt.stdout}"
+              effective_alias = ks_alias if ks_alias in aliases else aliases[0]
+              subprocess.run(
+                  [
+                      "keytool",
+                      "-list",
+                      "-keystore",
+                      str(p12_path),
+                      "-storetype",
+                      "PKCS12",
+                      "-storepass",
+                      ks_pwd,
+                      "-alias",
+                      effective_alias,
+                  ],
+                  check=True,
               )
-              effective_alias = ks_alias if ks_alias in aliases else (aliases[0] if aliases else ks_alias)
               signing_block = (
                   '    signingConfigs {\n'
                   '        release {\n'
                   '            storeFile file("tickflow-release.p12")\n'
                   '            storeType "PKCS12"\n'
                   f'            storePassword "{ks_pwd}"\n'
-                  f'            keyAlias "{effective_alias}"\n'
+                  f"            keyAlias '{effective_alias}'\n"
                   f'            keyPassword "{key_pwd}"\n'
                   '        }\n'
                   '    }\n'
