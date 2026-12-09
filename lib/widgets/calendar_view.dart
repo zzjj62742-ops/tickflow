@@ -375,16 +375,6 @@ class _CalendarViewState extends State<CalendarView> {
                                             ),
                                           ),
                                         ),
-                                        const Spacer(),
-                                        if (dayTasks.isNotEmpty)
-                                          Text(
-                                            '${dayTasks.length}',
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              color:
-                                                  cs.onSurface.withAlpha(110),
-                                            ),
-                                          ),
                                       ],
                                     ),
                                     const SizedBox(height: 3),
@@ -522,15 +512,6 @@ class _CalendarViewState extends State<CalendarView> {
                 onPressed: _goToday,
                 child: const Text('今天', style: TextStyle(fontSize: 12)),
               ),
-              const Spacer(),
-              if (widget.isWide)
-                Text(
-                  '点击任意日期可放大查看当日日程',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: cs.onSurface.withAlpha(130),
-                  ),
-                ),
             ],
           ),
         ),

@@ -61,21 +61,22 @@ class TaskTile extends StatelessWidget {
     final isHighlighted = isSelected || isCheckedForBatch;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       child: Material(
-        color: isHighlighted ? cs.primary.withAlpha(18) : theme.cardColor,
-        borderRadius: BorderRadius.circular(10),
+        color: isHighlighted ? cs.primary.withAlpha(18) : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
         clipBehavior: Clip.antiAlias,
         child: GestureDetector(
           onSecondaryTapDown: onSecondaryTapDown,
           child: Stack(
             children: [
             InkWell(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(8),
+              hoverColor: cs.onSurface.withAlpha(10),
               onTap: onTap,
               child: Padding(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [

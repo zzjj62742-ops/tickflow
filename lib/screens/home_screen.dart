@@ -28,6 +28,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _quickAddCtrl = TextEditingController();
   final _searchCtrl = TextEditingController();
   bool _showSearch = false;
+  bool _sidebarCollapsed = false;
   bool _isMultiSelectMode = false;
   final Set<String> _batchSelectedIds = {};
 
@@ -594,7 +595,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
+              padding: const EdgeInsets.fromLTRB(16, 14, 8, 8),
               child: Row(
                 children: [
                   Icon(Icons.check_circle, color: cs.primary, size: 26),
@@ -603,6 +604,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     '轻滴清单',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
+                  if (!inDrawer) ...[
+                    const Spacer(),
+                    IconButton(
+                      tooltip: '收起侧边栏',
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(
+                        Icons.menu_open,
+                        size: 19,
+                        color: cs.onSurface.withAlpha(140),
+                      ),
+                      onPressed: () => setState(() => _sidebarCollapsed = true),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -611,7 +625,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 children: [
                   navItem(
                     icon: Icons.inbox_outlined,
-                    iconColor: cs.primary,
+                    iconColor: ctrl.activeSmartFilter == SmartFilter.all
+                        ? cs.primary
+                        : cs.onSurface.withAlpha(150),
                     label: '任务',
                     count: ctrl.countForSmartFilter(SmartFilter.all),
                     selected: ctrl.activeSmartFilter == SmartFilter.all,
@@ -619,7 +635,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                   navItem(
                     icon: Icons.check_circle_outline,
-                    iconColor: Colors.green,
+                    iconColor: ctrl.activeSmartFilter == SmartFilter.completed
+                        ? cs.primary
+                        : cs.onSurface.withAlpha(150),
                     label: '已完成',
                     count: ctrl.countForSmartFilter(SmartFilter.completed),
                     selected: ctrl.activeSmartFilter == SmartFilter.completed,
@@ -627,28 +645,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                   navItem(
                     icon: Icons.delete_outline,
-                    iconColor: Colors.redAccent,
+                    iconColor: ctrl.activeSmartFilter == SmartFilter.trash
+                        ? cs.primary
+                        : cs.onSurface.withAlpha(150),
                     label: '垃圾桶',
                     count: ctrl.countForSmartFilter(SmartFilter.trash),
                     selected: ctrl.activeSmartFilter == SmartFilter.trash,
                     onTap: () => ctrl.selectSmartFilter(SmartFilter.trash),
                   ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                    child: Divider(),
-                  ),
+                  const SizedBox(height: 10),
                   navItem(
                     icon: Icons.calendar_month_outlined,
-                    iconColor: Colors.purple,
+                    iconColor: ctrl.activeSmartFilter == SmartFilter.calendar
+                        ? cs.primary
+                        : cs.onSurface.withAlpha(150),
                     label: '月历视图',
                     count: 0,
                     selected: ctrl.activeSmartFilter == SmartFilter.calendar,
                     onTap: () => ctrl.selectSmartFilter(SmartFilter.calendar),
                   ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    child: Divider(),
-                  ),
+                  const SizedBox(height: 14),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Row(
@@ -882,13 +898,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final inCalendar = ctrl.activeSmartFilter == SmartFilter.calendar &&
         ctrl.searchQuery.trim().isEmpty;
 
-    return Column(
+    final listContent = Column(
       children: [
         if (isWide)
           Container(
             padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
             child: Row(
               children: [
+                if (_sidebarCollapsed) ...[
+                  IconButton(
+                    tooltip: '展开侧边栏',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.menu, size: 20),
+                    onPressed: () => setState(() => _sidebarCollapsed = false),
+                  ),
+                  const SizedBox(width: 4),
+                ],
                 Expanded(
                   child: Text(
                     ctrl.currentSectionTitle,
@@ -1066,10 +1091,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: TextField(
                     controller: _quickAddCtrl,
                     decoration: InputDecoration(
-                      hintText: '+ 快速添加任务到「${ctrl.currentSectionTitle}」，回车保存',
+                      hintText: '添加任务…',
                       isDense: true,
                       filled: true,
-                      fillColor: Theme.of(context).cardColor,
+                      fillColor: cs.surfaceContainerHighest.withAlpha(65),
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 14,
                         vertical: 11,
@@ -1082,7 +1107,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           icon: Icon(
                             Icons.add_circle_outline,
                             size: 20,
-                            color: cs.primary,
+                            color: cs.onSurface.withAlpha(130),
                           ),
                           onPressed: () => showDialog<void>(
                             context: context,
@@ -1092,21 +1117,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide(
-                          color: cs.outlineVariant.withAlpha(130),
-                        ),
+                        borderSide: BorderSide.none,
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide(
-                          color: cs.outlineVariant.withAlpha(130),
-                        ),
+                        borderSide: BorderSide.none,
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
                         borderSide: BorderSide(
                           color: cs.primary,
-                          width: 1.5,
+                          width: 1.4,
                         ),
                       ),
                     ),
@@ -1146,9 +1167,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ],
                   ),
                 )
-              : ListView.builder(
+              : ListView.separated(
                   padding: const EdgeInsets.only(bottom: 80),
                   itemCount: tasks.length,
+                  separatorBuilder: (_, __) => Divider(
+                    height: 1,
+                    indent: 16,
+                    endIndent: 16,
+                    color: cs.outlineVariant.withAlpha(65),
+                  ),
                   itemBuilder: (_, index) {
                     final task = tasks[index];
                     final subtasks = ctrl.subtasksForTask(task.id);
@@ -1192,6 +1219,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
         ],
       ],
+    );
+
+    if (inCalendar) return listContent;
+    return Container(
+      color: Theme.of(context).cardColor,
+      child: listContent,
     );
   }
 
@@ -1260,8 +1293,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           body: isWide
               ? Row(
                   children: [
-                    _buildSidebar(),
-                    const VerticalDivider(width: 1),
+                    if (!_sidebarCollapsed) ...[
+                      _buildSidebar(),
+                      const VerticalDivider(width: 1),
+                    ],
                     if (ctrl.activeSmartFilter == SmartFilter.calendar &&
                         ctrl.searchQuery.trim().isEmpty)
                       Expanded(

@@ -1,7 +1,7 @@
 name: tickflow
 description: 轻滴清单 - 类似滴答清单的 Windows & Android 双端待办应用，支持图片/文件附件与坚果云 WebDAV 同步。
 publish_to: 'none'
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: '>=3.5.0 <4.0.0'

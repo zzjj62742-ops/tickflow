@@ -511,132 +511,111 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
           ],
         ),
 
-        const SizedBox(height: 16),
-
-        // Subtasks section (subtle grouped card)
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: cs.surfaceContainerHighest.withAlpha(65),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.checklist_rounded,
-                    size: 18,
-                    color: cs.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    subtasks.isEmpty
-                        ? '子任务'
-                        : '子任务 ${subtasks.where((s) => s.isCompleted).length}/${subtasks.length}',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleSmall
-                        ?.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              ...subtasks.map(
-                (sub) => ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Checkbox(
-                    value: sub.isCompleted,
-                    onChanged: (_) => widget.controller.toggleSubtask(sub),
-                  ),
-                  title: Text(
-                    sub.title,
-                    style: TextStyle(
-                      decoration:
-                          sub.isCompleted ? TextDecoration.lineThrough : null,
-                      color:
-                          sub.isCompleted ? cs.onSurface.withAlpha(110) : null,
-                    ),
-                  ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.close, size: 16),
-                    onPressed: () => widget.controller.deleteSubtask(sub),
-                  ),
-                ),
-              ),
-              TextField(
-                controller: _subtaskCtrl,
-                decoration: InputDecoration(
-                  hintText: '+ 添加子任务，回车确认',
-                  isDense: true,
-                  filled: true,
-                  fillColor: Theme.of(context).cardColor,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  suffixIcon: Padding(
-                    padding: const EdgeInsets.only(right: 4),
-                    child: IconButton(
-                      tooltip: '添加子任务',
-                      visualDensity: VisualDensity.compact,
-                      icon: Icon(
-                        Icons.add_circle_outline,
-                        size: 20,
-                        color: cs.primary,
-                      ),
-                      onPressed: () async {
-                        if (_subtaskCtrl.text.trim().isEmpty) return;
-                        await widget.controller
-                            .addSubtask(task.id, _subtaskCtrl.text);
-                        _subtaskCtrl.clear();
-                      },
-                    ),
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide(
-                      color: cs.outlineVariant.withAlpha(140),
-                    ),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide(
-                      color: cs.outlineVariant.withAlpha(140),
-                    ),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide(
-                      color: cs.primary,
-                      width: 1.4,
-                    ),
-                  ),
-                ),
-                onSubmitted: (v) async {
-                  if (v.trim().isEmpty) return;
-                  await widget.controller.addSubtask(task.id, v);
-                  _subtaskCtrl.clear();
-                },
-              ),
-            ],
-          ),
-        ),
-
+        const SizedBox(height: 18),
+        Divider(color: cs.outlineVariant.withAlpha(80), height: 1),
         const SizedBox(height: 14),
 
-        // Attachments section (subtle grouped card)
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: cs.surfaceContainerHighest.withAlpha(65),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+        // Subtasks section (clean borderless flow)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.checklist_rounded,
+                  size: 18,
+                  color: cs.onSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  subtasks.isEmpty
+                      ? '子任务'
+                      : '子任务 ${subtasks.where((s) => s.isCompleted).length}/${subtasks.length}',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ...subtasks.map(
+              (sub) => _HoverableSubtaskRow(
+                title: sub.title,
+                isCompleted: sub.isCompleted,
+                onToggle: () => widget.controller.toggleSubtask(sub),
+                onDelete: () => widget.controller.deleteSubtask(sub),
+              ),
+            ),
+            const SizedBox(height: 4),
+            TextField(
+              controller: _subtaskCtrl,
+              decoration: InputDecoration(
+                hintText: '添加子任务…',
+                isDense: true,
+                filled: true,
+                fillColor: cs.surfaceContainerHighest.withAlpha(55),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _subtaskCtrl,
+                  builder: (_, val, __) {
+                    if (val.text.trim().isEmpty) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: IconButton(
+                        tooltip: '添加子任务',
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(
+                          Icons.add_circle_outline,
+                          size: 20,
+                          color: cs.primary,
+                        ),
+                        onPressed: () async {
+                          if (_subtaskCtrl.text.trim().isEmpty) return;
+                          await widget.controller
+                              .addSubtask(task.id, _subtaskCtrl.text);
+                          _subtaskCtrl.clear();
+                        },
+                      ),
+                    );
+                  },
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide.none,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide.none,
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(
+                    color: cs.primary,
+                    width: 1.4,
+                  ),
+                ),
+              ),
+              onSubmitted: (v) async {
+                if (v.trim().isEmpty) return;
+                await widget.controller.addSubtask(task.id, v);
+                _subtaskCtrl.clear();
+              },
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 18),
+        Divider(color: cs.outlineVariant.withAlpha(80), height: 1),
+        const SizedBox(height: 14),
+
+        // Attachments section (clean borderless flow)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
               Row(
                 children: [
                   Icon(
@@ -837,8 +816,12 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
           (att) => GestureDetector(
             onSecondaryTap:
                 Platform.isWindows ? () => _copyAttachment(att) : null,
-            child: Card(
+            child: Container(
               margin: const EdgeInsets.only(bottom: 6),
+              decoration: BoxDecoration(
+                border: Border.all(color: cs.outlineVariant.withAlpha(90)),
+                borderRadius: BorderRadius.circular(8),
+              ),
               child: ListTile(
                 dense: true,
                 leading:
@@ -866,8 +849,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
             ),
           ),
         ),
-            ],
-          ),
+          ],
         ),
       ],
     );
@@ -957,7 +939,10 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
 
     return Container(
       decoration: BoxDecoration(
-        border: Border(left: BorderSide(color: cs.outlineVariant)),
+        color: Theme.of(context).cardColor,
+        border: Border(
+          left: BorderSide(color: cs.outlineVariant.withAlpha(120)),
+        ),
       ),
       child: wrappedBody,
     );
@@ -1205,12 +1190,10 @@ class _SchedulePill extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final bgColor = isAlert
         ? Colors.redAccent.withAlpha(24)
-        : (isActive
-            ? cs.primary.withAlpha(22)
-            : cs.surfaceContainerHighest.withAlpha(150));
+        : (isActive ? cs.primary.withAlpha(22) : Colors.transparent);
     final fgColor = isAlert
         ? Colors.redAccent
-        : (isActive ? cs.primary : cs.onSurfaceVariant);
+        : (isActive ? cs.primary : cs.onSurface.withAlpha(135));
 
     final content = Container(
       padding: EdgeInsets.only(
@@ -1222,6 +1205,9 @@ class _SchedulePill extends StatelessWidget {
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(8),
+        border: (!isActive && !isAlert)
+            ? Border.all(color: cs.outlineVariant.withAlpha(110))
+            : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1263,6 +1249,70 @@ class _SchedulePill extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         onTap: onTap,
         child: content,
+      ),
+    );
+  }
+}
+
+class _HoverableSubtaskRow extends StatefulWidget {
+  final String title;
+  final bool isCompleted;
+  final VoidCallback onToggle;
+  final VoidCallback onDelete;
+
+  const _HoverableSubtaskRow({
+    required this.title,
+    required this.isCompleted,
+    required this.onToggle,
+    required this.onDelete,
+  });
+
+  @override
+  State<_HoverableSubtaskRow> createState() => _HoverableSubtaskRowState();
+}
+
+class _HoverableSubtaskRowState extends State<_HoverableSubtaskRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDesktop =
+        Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: ListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        leading: Checkbox(
+          value: widget.isCompleted,
+          onChanged: (_) => widget.onToggle(),
+        ),
+        title: Text(
+          widget.title,
+          style: TextStyle(
+            decoration: widget.isCompleted ? TextDecoration.lineThrough : null,
+            color: widget.isCompleted ? cs.onSurface.withAlpha(110) : null,
+          ),
+        ),
+        trailing: AnimatedOpacity(
+          opacity: (!isDesktop || _hovered) ? 1.0 : 0.0,
+          duration: const Duration(milliseconds: 140),
+          child: IgnorePointer(
+            ignoring: isDesktop && !_hovered,
+            child: IconButton(
+              tooltip: '删除子任务',
+              icon: Icon(
+                Icons.close,
+                size: 16,
+                color: cs.onSurface.withAlpha(140),
+              ),
+              onPressed: widget.onDelete,
+            ),
+          ),
+        ),
       ),
     );
   }
