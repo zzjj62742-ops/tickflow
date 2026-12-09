@@ -46,6 +46,7 @@ jobs:
           python3 - << 'EOF'
           import base64
           import os
+          import re
           from pathlib import Path
           from PIL import Image
 
@@ -142,10 +143,13 @@ jobs:
                   '    buildTypes {'
               )
               gradle = gradle.replace("    buildTypes {", signing_block, 1)
-              gradle = gradle.replace(
-                  "signingConfig signingConfigs.debug",
-                  "signingConfig signingConfigs.release",
+              assert "signingConfigs {" in gradle, "Failed to insert signingConfigs block into android/app/build.gradle"
+              gradle, replaced = re.subn(
+                  r'signingConfig\s*=?\s*signingConfigs(?:\.debug|\.getByName\(\s*["\']debug["\']\s*\))',
+                  'signingConfig = signingConfigs.release',
+                  gradle,
               )
+              assert replaced > 0, "Failed to replace debug signingConfig with release signingConfig in android/app/build.gradle"
 
           if "desugar_jdk_libs" not in gradle:
               if "dependencies {" in gradle:
@@ -169,6 +173,20 @@ jobs:
 
       - name: Build Android Release APK
         run: flutter build apk --release
+
+      - name: Verify Android APK release signature
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            CERT_INFO=$(keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk)
+            echo "$CERT_INFO"
+            echo "$CERT_INFO" | grep -q "CN=TickFlow"
+            if echo "$CERT_INFO" | grep -q "CN=Android Debug"; then
+              echo "ERROR: APK was signed with Android Debug key!"
+              exit 1
+            fi
+          fi
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
