@@ -47,6 +47,7 @@ jobs:
           import base64
           import os
           import re
+          import subprocess
           from pathlib import Path
           from PIL import Image
 
@@ -127,16 +128,36 @@ jobs:
           ks_alias = os.environ.get("ANDROID_KEY_ALIAS", "").lstrip("\ufeff").strip()
           key_pwd = os.environ.get("ANDROID_KEY_PASSWORD", "").lstrip("\ufeff").strip()
           if ks_b64 and ks_pwd and ks_alias and key_pwd:
-              Path("android/app/tickflow-release.p12").write_bytes(
-                  base64.b64decode(ks_b64)
+              p12_path = Path("android/app/tickflow-release.p12")
+              p12_path.write_bytes(base64.b64decode(ks_b64))
+              kt = subprocess.run(
+                  [
+                      "keytool",
+                      "-list",
+                      "-keystore",
+                      str(p12_path),
+                      "-storetype",
+                      "PKCS12",
+                      "-storepass",
+                      ks_pwd,
+                  ],
+                  capture_output=True,
+                  text=True,
+                  check=True,
               )
+              aliases = re.findall(
+                  r"^([^,\r\n]+),\s*[^,\r\n]+,\s*PrivateKeyEntry,",
+                  kt.stdout,
+                  flags=re.MULTILINE,
+              )
+              effective_alias = ks_alias if ks_alias in aliases else (aliases[0] if aliases else ks_alias)
               signing_block = (
                   '    signingConfigs {\n'
                   '        release {\n'
                   '            storeFile file("tickflow-release.p12")\n'
                   '            storeType "PKCS12"\n'
                   f'            storePassword "{ks_pwd}"\n'
-                  f'            keyAlias "{ks_alias}"\n'
+                  f'            keyAlias "{effective_alias}"\n'
                   f'            keyPassword "{key_pwd}"\n'
                   '        }\n'
                   '    }\n'
